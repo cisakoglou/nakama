@@ -22,6 +22,11 @@ function WorkoutReport() {
     <div className="fx-window fx-report-example">
       <div className="fx-window-bar"><span>Push Day · Example report</span><BrandMark className="fx-message-mark" /></div>
       <div>
+        <p className="eyebrow">Your workout, in perspective</p>
+        <p className="fx-report-title">Progress, with room for context.</p>
+        <p className="fx-muted">Bench press moved up while overhead press was lower today. That is a mixed picture, not a verdict on your session.</p>
+      </div>
+      <div>
         <p className="eyebrow">What went well</p>
         <p className="fx-report-title">Bench press moved up.</p>
         <p className="fx-muted">Three sets of eight, with more on the bar.</p>
@@ -32,8 +37,9 @@ function WorkoutReport() {
         <ReportChart text={JSON.stringify(chart)} />
       </div>
       <div className="fx-report-watch">
-        <p className="eyebrow">Worth watching</p>
-        <p>Overhead press has stayed at the same load and reps for three sessions. A pattern to review, not a verdict.</p>
+        <p className="eyebrow">A quick check-in</p>
+        <p>Was the lower result on overhead press planned, or did it feel harder than usual?</p>
+        <p className="fx-muted">Reply in your report chat if you like.</p>
       </div>
     </div>
   );
@@ -81,7 +87,7 @@ function SavedChats() {
 }
 
 function PrivateSettings() {
-  const rows = [["Weight units", "kg"], ["Hevy", "Connected · key encrypted"], ["Workout reports", "Set up"]];
+  const rows = [["Weight units", "kg"], ["Hevy", "Connected · approval saved"], ["Workout reports", "On"]];
   return (
     <div className="fx-window">
       <dl className="fx-settings">

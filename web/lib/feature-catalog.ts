@@ -1,4 +1,4 @@
-export type FeatureRequirement = "invite" | "hevy-pro" | "hevy-connection" | "webhook-setup";
+export type FeatureRequirement = "invite" | "hevy-connection" | "workout-reports";
 export type FeatureIllustration =
   | "workout-report" | "grounded-coaching" | "write-approval" | "saved-chats" | "private-settings";
 
@@ -18,32 +18,29 @@ export const FEATURE_REQUIREMENTS: Record<FeatureRequirement, { label: string; d
     label: "Nakama invitation",
     description: "Nakama is an invite-only beta. Sign in with your invited email; your Nakama account is separate from your Hevy login.",
   },
-  "hevy-pro": {
-    label: "Hevy Pro",
-    description: "Hevy-powered features require a Hevy Pro subscription and your own API key from Hevy developer settings.",
-  },
   "hevy-connection": {
     label: "Connected Hevy account",
-    description: "Connect your own Hevy API key in Nakama settings and save your training preferences to open your training space.",
+    description: "Choose Connect Hevy in Nakama and approve access on Hevy's website. Existing API-key connections keep working; that alternative requires Hevy Pro.",
   },
-  "webhook-setup": {
-    label: "Workout reports setup",
-    description: "Set up reports in Nakama, then copy its webhook URL and authorization header into Webhooks in Hevy developer settings.",
+  "workout-reports": {
+    label: "Automatic workout reports",
+    description: "Reports start enabled when you connect through Hevy approval. Turn them off or on in Nakama settings; no webhook copy-pasting is needed for this connection.",
   },
 };
 
 export const FEATURES: readonly Feature[] = [
   {
     id: "post-workout-reports",
-    title: "Know what changed after every workout",
-    summary: "Finish a workout in Hevy. After a one-time report setup, get a clear look at what improved and which patterns are worth watching.",
+    title: "A workout debrief, not a scorecard",
+    summary: "Save a workout in Hevy. Get an overall perspective, the evidence behind it, and sometimes a question to talk through together.",
     details: [
-      "See progress and repeated dips against recent sessions of the same exercises.",
-      "Follow exercise charts for volume, maximum weight or total reps, when enough history is available.",
-      "Revisit each report in your saved chats, with optional browser notifications on supported devices.",
+      "Start with a short takeaway that makes room for progress, steady results and lower numbers without grading your workout.",
+      "See up to two supporting observations, then explore exercise comparisons and charts when enough history is available.",
+      "When something stands out, an optional check-in invites your context. Reply in the report chat to continue the conversation.",
+      "Revisit saved reports, with optional browser notifications on supported devices.",
     ],
     status: "new",
-    requirements: ["invite", "hevy-pro", "hevy-connection", "webhook-setup"],
+    requirements: ["invite", "hevy-connection", "workout-reports"],
     illustration: "workout-report",
     featured: true,
   },
@@ -57,7 +54,7 @@ export const FEATURES: readonly Feature[] = [
       "Get suggestions grounded in your recorded workouts, rather than retyping your history into a blank chat.",
     ],
     status: "available",
-    requirements: ["invite", "hevy-pro", "hevy-connection"],
+    requirements: ["invite", "hevy-connection"],
     illustration: "grounded-coaching",
   },
   {
@@ -69,7 +66,7 @@ export const FEATURES: readonly Feature[] = [
       "Approve or decline Hevy changes in chat. Nothing is changed without your go-ahead.",
     ],
     status: "available",
-    requirements: ["invite", "hevy-pro", "hevy-connection"],
+    requirements: ["invite", "hevy-connection"],
     illustration: "write-approval",
   },
   {
@@ -82,7 +79,7 @@ export const FEATURES: readonly Feature[] = [
       "Return to your saved conversations and drafts across visits.",
     ],
     status: "available",
-    requirements: ["invite", "hevy-pro", "hevy-connection"],
+    requirements: ["invite", "hevy-connection"],
     illustration: "saved-chats",
   },
   {
@@ -100,8 +97,9 @@ export const FEATURES: readonly Feature[] = [
 ];
 
 export const FEATURE_LIMITATIONS: readonly string[] = [
-  "Everyone can browse this page. Nakama is an invite-only beta; Hevy-powered features require Hevy Pro and your own connected API key.",
-  "Automatic reports need a one-time Hevy webhook setup and enough recorded history for meaningful comparisons. They are not instant or guaranteed for every exercise.",
+  "Everyone can browse this page. Nakama is an invite-only beta and needs your approved Hevy connection. Account eligibility depends on Hevy.",
+  "Reports cover new workouts received after connection, not historical backfill. Comparisons need enough recorded history and are not instant or guaranteed for every exercise.",
+  "Existing API-key users keep their current connection and manual webhook setup. Moving those connections to Hevy approval is not available yet.",
   "Browser notifications are optional and require device support and permission. On iPhone, install Nakama on your Home Screen first. Report emails are not available.",
   "Reports and coaching reflect available training data. They are not medical assessments or guarantees of progress.",
 ];
@@ -111,13 +109,16 @@ export const FEATURE_RELIABILITY = [
     title: "Your data and AI coaching",
     details: [
       "Your chats and preferences are private to your Nakama account. AI coaching sends your conversation and relevant training context to Anthropic.",
-      "Your saved Hevy API key is encrypted on the server and is not included in the coaching prompt. Nakama does not ask for your Hevy password.",
+      "Automatic debriefs also send a small set of calculated observations to Anthropic for the introduction, without raw notes or credentials.",
+      "Saved Hevy credentials are encrypted on the server and are not included in model prompts. You approve access on Hevy's website, not by sharing your Hevy password with Nakama.",
     ],
   },
   {
     title: "How automatic reports work",
     details: [
       "Reports compare recorded exercise metrics and recent history in your preferred weight units. Your saved goals inform AI coaching, not the automatic report calculations.",
+      "The debrief shows how many exercises could be compared. Its introduction is AI-written when available; if that fails, the recorded-facts version is clearly marked.",
+      "Check-in replies stay in that report conversation. Future automatic reports do not yet remember your answers.",
       "A report is saved as an in-app chat after Hevy sends a workout event. Duplicate events do not create extra report chats, and missing data can limit comparisons.",
       "Charts show supported metrics for each exercise when enough history is available. The examples on this page use illustrative data, not a real account.",
     ],
@@ -127,8 +128,8 @@ export const FEATURE_RELIABILITY = [
     details: [
       "Reading your workouts does not need write approval. Creating or updating Hevy records requires your explicit approval in chat.",
       "Restoring a chat does not replay old tool actions. If a change is interrupted, check Hevy before repeating it.",
-      "Disconnecting removes the saved key from Nakama, not your Hevy workouts. Revoke the key in Hevy to disable it elsewhere.",
-      "Turn reports off in Nakama and remove the webhook in Hevy to stop workout events being sent.",
+      "Disconnecting removes the saved connection from Nakama, not your Hevy workouts. It does not claim to revoke access at Hevy.",
+      "Turn automatic reports off in Nakama to stop new reports. This does not stop Hevy sending events; legacy API-key users can also remove their webhook in Hevy.",
     ],
   },
 ] as const;

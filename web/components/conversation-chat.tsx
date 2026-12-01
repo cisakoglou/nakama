@@ -12,6 +12,7 @@ import { CoachingText } from "@/components/coaching-text";
 import { ToolActivity } from "@/components/tool-activity";
 import { TrainingLoader } from "@/components/training-loader";
 import { useChatDraft } from "@/components/use-chat-draft";
+import { isWorkoutReport } from "@/lib/report-notices";
 
 export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, navigating, onReopen }: {
   initial: Conversation; userId: string; onSaved: () => void;
@@ -28,7 +29,7 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
   const draftRef = useRef<ReturnType<typeof useChatDraft> | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
+  const following = useRef(initial.messages.length !== 1 || !isWorkoutReport(initial));
   const [showLatest, setShowLatest] = useState(false);
   const { messages, sendMessage, status, error, stop, addToolApprovalResponse } = useChat({
     id: initial.id,

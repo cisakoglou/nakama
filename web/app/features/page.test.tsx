@@ -44,7 +44,8 @@ describe("public features page", () => {
     expect(ids.size).toBe([...html.matchAll(/\bid="([^"]+)"/g)].length);
     expect(html).toContain('id="why-nakama"');
     const setup = html.match(/<details class="fx-reliability">[\s\S]*?<\/details>/)?.[0];
-    expect(setup).toContain("authorization header");
+    expect(setup).toContain("approve access");
+    expect(setup).toContain("no webhook copy-pasting");
     expect(setup).toContain("Anthropic");
     expect(html.match(/class="fx-step"/g)).toHaveLength(3);
     expect(html).not.toContain('class="fx-requirements"');
@@ -56,6 +57,16 @@ describe("public features page", () => {
     expect(html).toContain('href="/"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain("Illustration with sample data");
+  });
+
+  it("shows a debrief and optional conversation without making Pro a blanket requirement", () => {
+    expect(html).toContain("A workout debrief, not a scorecard");
+    expect(html).toContain("A quick check-in");
+    expect(html).toContain("approve Nakama on Hevy");
+    expect(html).toContain("without raw notes or credentials");
+    expect(html).toContain("Future automatic reports do not yet remember your answers");
+    expect(html).not.toContain("Hevy Pro required");
+    expect(metadata.description).not.toContain("Hevy Pro");
   });
 
   it("depends on no session, cookies, or private data", async () => {

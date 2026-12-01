@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { createWorkoutDebrief } from "./workout-debrief";
 import {
   generateWorkoutReport, hevyWorkoutSchema, historyFromExerciseHistory, parseHistoryWorkout, renderWorkoutReport, type HevyWorkout,
 } from "./workout-report";
@@ -32,6 +33,102 @@ function workout(day: number, exercises: Exercise[], id = `workout-${day}`): Hev
     exercises,
   };
 }
+
+describe("overall workout debrief", () => {
+  const named = (name: string, weight: number) => ({ ...strength([5, 5], weight, name), title: name });
+  const debrief = (current: Exercise[], previous: Exercise[]) =>
+    createWorkoutDebrief(generateWorkoutReport(workout(10, current), [workout(9, previous)]));
+
+  it("balances progress and lower results, with evidence and one optional contextual question", () => {
+    const report = generateWorkoutReport(workout(10, [named("Rows", 55), named("Press", 40), named("Squat", 90)]),
+      [workout(9, [named("Rows", 50), named("Press", 50), named("Squat", 90)])]);
+    const overall = createWorkoutDebrief(report);
+    expect(overall).toMatchObject({ assessment: "mixed", narration: "facts" });
+    expect(overall.observations).toHaveLength(2);
+    expect(overall.observations[0]).toContain("Press:");
+    expect(overall.observations[0]).toContain("not an established trend");
+    expect(overall.observations[1]).toContain("Rows:");
+    expect(overall.question).toBe("Was the lower result on Press planned, or did it feel harder than usual?");
+    const rendered = renderWorkoutReport(report);
+    expect(rendered.indexOf("Your workout, in perspective")).toBeLessThan(rendered.indexOf("### Rows"));
+    expect(rendered.indexOf("A quick check-in")).toBeLessThan(rendered.indexOf("### Exercise details"));
+    expect(rendered).toContain("Reply in this chat if you like.");
+    expect(rendered).toContain("3 of 3 exercise entries");
+    expect(rendered).toContain("```nakama-chart");
+  });
+
+  it("makes room for steady results without forced PRs or questions", () => {
+    const overall = debrief([named("Squat", 90)], [named("Squat", 90)]);
+    expect(overall.assessment).toBe("steady");
+    expect(overall.question).toBeNull();
+    expect(overall.observations[0]).toContain("105 kg vs 105 kg");
+    expect(overall.takeaway).not.toMatch(/regress|plateau|new best!/i);
+  });
+
+  it("distinguishes one lower result from a repeated dip without assigning causes", () => {
+    const one = debrief([named("Press", 40)], [named("Press", 50)]);
+    expect(one.assessment).toBe("lower_today");
+    const repeated = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Press", 40)]),
+      [workout(9, [named("Press", 45)]), workout(8, [named("Press", 50)]), workout(7, [named("Press", 55)])]));
+    expect(repeated.assessment).toBe("repeated_dip");
+    expect(repeated.question).toContain("over these recent sessions");
+    expect(JSON.stringify(repeated)).not.toMatch(/overtrain|injur|poor sleep|fatigue|bad workout/i);
+    expect(debrief([named("Press", 49)], [named("Press", 50)]).question).toBeNull();
+  });
+
+  it("does not mistake higher pace time for improvement", () => {
+    const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [cardio(1800)]),
+      [workout(9, [cardio(1700)]), workout(8, [cardio(1600)]), workout(7, [cardio(1500)])]));
+    expect(overall.assessment).toBe("repeated_dip");
+    expect(overall.observations[0]).toContain("Slower recorded pace");
+  });
+
+  it("recognizes a gradual repeated dip even when the most recent drop is below two percent", () => {
+    const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Press", 94.6)]),
+      [workout(9, [named("Press", 96.4)]), workout(8, [named("Press", 98.2)]), workout(7, [named("Press", 100)])]));
+    expect(overall.assessment).toBe("repeated_dip");
+    expect(overall.observations[0]).toContain("across 4 sessions");
+    expect(overall.question).toContain("over these recent sessions");
+  });
+
+  it("acknowledges recorded PRs without pretending there is recent comparison coverage", () => {
+    const old = { ...workout(1, [named("Press", 40)]), start_time: "2025-01-01T10:00:00Z", end_time: "2025-01-01T11:00:00Z" };
+    const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Press", 50)]), [old]));
+    expect(overall.assessment).toBe("progressing");
+    expect(overall.coverage).toContain("0 of 1");
+    expect(overall.observations[0]).toContain("New PR");
+    expect(overall.question).toContain("new recorded best");
+  });
+
+  it("states partial, missing and unsupported coverage rather than rating the whole session", () => {
+    const current = [named("Press", 50), named("New exercise", 60)];
+    expect(debrief(current, [named("Press", 50)]).coverage).toContain("1 of 2");
+    const first = createWorkoutDebrief(generateWorkoutReport(workout(10, current), []));
+    expect(first).toMatchObject({ assessment: "starting_point", observations: [], question: null });
+    const sparse = workout(10, [{ title: "Unknown", exercise_template_id: "x", sets: [{ type: "normal" }] }]);
+    expect(createWorkoutDebrief(generateWorkoutReport(sparse, [])).assessment).toBe("limited_data");
+    const duplicate = debrief([named("Press", 50), named("Press", 50)], [named("Press", 40)]);
+    expect(duplicate.assessment).toBe("limited_data");
+    expect(duplicate.coverage).toContain("0 of 2");
+  });
+
+  it("uses the same fallback metric and display units as its underlying comparison", () => {
+    const report = generateWorkoutReport(workout(10, [strength([15], 60)]),
+      [workout(9, [strength([15], 50)]), workout(8, [strength([5], 55)])], "lb");
+    const overall = createWorkoutDebrief(report);
+    expect(overall.observations.join(" ")).toContain("heaviest weight 132.3 lb");
+    expect(report.exercises[0].comparison!.fact).toContain("top set weight 132.3 lb vs 110.2 lb");
+  });
+
+  it("escapes untrusted exercise names in the overview and check-in, not just the detail", () => {
+    const name = "[click](https://bad.example) <script>";
+    const report = generateWorkoutReport(workout(10, [named(name, 40)]), [workout(9, [named(name, 50)])]);
+    const overview = renderWorkoutReport(report).split("### Exercise details")[0];
+    expect(overview).toContain("A quick check-in");
+    expect(overview).not.toContain("[click]");
+    expect(overview).not.toContain("<script>");
+  });
+});
 
 describe("workout report comparisons", () => {
   it("accepts official nullable/optional fields and strips extra API properties", () => {

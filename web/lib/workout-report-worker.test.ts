@@ -7,9 +7,10 @@ import {
 } from "./workout-report-worker";
 import { WORKOUT_REPORT_FIRST_ATTEMPT_DELAY_MS } from "./hevy-webhook";
 import { HevyOAuthError } from "./hevy-oauth";
+import { createWorkoutDebrief } from "./workout-debrief";
 
 const mocks = vi.hoisted(() => ({
-  load: vi.fn(), generate: vi.fn(), storage: vi.fn(), notify: vi.fn(), actual: undefined as undefined | ((...args: never[]) => unknown),
+  load: vi.fn(), generate: vi.fn(), narrate: vi.fn(), storage: vi.fn(), notify: vi.fn(), actual: undefined as undefined | ((...args: never[]) => unknown),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/hevy-connection", async (original) => ({
@@ -21,6 +22,7 @@ vi.mock("@/lib/hevy-oauth", async original => ({
 }));
 vi.mock("@/lib/hevy-rate-limit", () => ({ waitForHevyRequest: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/push", () => ({ notifyReportReady: mocks.notify }));
+vi.mock("@/lib/workout-debrief-narrator", () => ({ narrateWorkoutDebrief: mocks.narrate }));
 vi.mock("@/lib/workout-report", async (original) => {
   const actual = await original<typeof import("@/lib/workout-report")>();
   mocks.actual = actual.generateWorkoutReport as never;
@@ -125,6 +127,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   clock = new Date("2026-11-13T12:00:00.000Z");
   mocks.generate.mockImplementation(mocks.actual!);
+  mocks.narrate.mockImplementation(createWorkoutDebrief);
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -145,6 +148,8 @@ describe("workout report worker", () => {
     const [conversation] = db.tables.chat_conversations as { id: string; user_id: string; title: string; messages: { role: string; content: string }[] }[];
     expect(conversation).toMatchObject({ id: db.tables.workout_reports[0].conversation_id, user_id: owner, title: "Workout report: Legs" });
     expect(conversation.messages).toEqual([expect.objectContaining({ role: "assistant", content: expect.any(String) })]);
+    expect(conversation.messages[0].content).toContain("Your workout, in perspective");
+    expect(conversation.messages[0].content).toContain("A quick check-in");
     expect(mocks.generate.mock.calls[0][1].map((w: { id: string }) => w.id).sort()).toEqual(["h1", "h2", "h3"]);
     expect(mocks.generate.mock.calls[0][2]).toBe("kg");
     expect(db.tables.workout_reports[0]).toMatchObject({ status: "delivered", attempts: 1, last_error: null });
@@ -519,6 +524,41 @@ describe("in-process worker lifecycle", () => {
 });
 
 describe("report eligibility (opt-out and connection changes)", () => {
+  it("does not share report evidence with the narrator after opt-out during Hevy reads", async () => {
+    const db = fakeDb();
+    db.enqueue();
+    mocks.generate.mockImplementationOnce((...args) => {
+      db.state.eligibility = "reports_off";
+      return mocks.actual!(...args as never[]);
+    });
+    expect(await drain(db)).toMatchObject({ skipped: 1, delivered: 0 });
+    expect(mocks.narrate).not.toHaveBeenCalled();
+    expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  it("rechecks eligibility after narration and does not deliver or notify after an opt-out", async () => {
+    const db = fakeDb();
+    db.enqueue();
+    mocks.narrate.mockImplementationOnce(async report => {
+      db.state.eligibility = "reports_off";
+      return createWorkoutDebrief(report);
+    });
+    expect(await drain(db)).toMatchObject({ skipped: 1, delivered: 0 });
+    expect(mocks.narrate).toHaveBeenCalledTimes(1);
+    expect(db.tables.chat_conversations).toEqual([]);
+    expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  it("saves the factual fallback and notifies once when AI narration is unavailable", async () => {
+    const db = fakeDb();
+    db.enqueue();
+    mocks.narrate.mockImplementationOnce(async report => ({ ...createWorkoutDebrief(report), narration: "unavailable" }));
+    expect(await drain(db)).toMatchObject({ delivered: 1, failed: 0 });
+    expect(JSON.stringify(db.tables.chat_conversations)).toContain("AI introduction unavailable");
+    await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledTimes(1));
+    expect(await drain(db)).toMatchObject({ claimed: 0 });
+  });
+
   it("skips a queued job without calling Hevy, delivering or notifying once reports are off", async () => {
     const db = fakeDb();
     db.enqueue();

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createWorkoutDebrief, type WorkoutDebrief } from "@/lib/workout-debrief";
 
 const metricSchema = z.number().finite().nullish();
 const setSchema = z.object({
@@ -130,6 +131,14 @@ export type ChartData = { v: 2; exercise_template_id: string; title: string; cur
 
 export type ExerciseReport = {
   name: string;
+  supported: boolean;
+  records: string[];
+  comparison?: {
+    direction: "up" | "down" | "steady";
+    trend: "up" | "down" | null;
+    noteworthy: boolean;
+    fact: string;
+  };
   /** Plain-text facts for this exercise, without the exercise name prefix. */
   lines: string[];
   chart?: ChartData;
@@ -411,7 +420,7 @@ export function generateWorkoutReport(
   let charts = 0;
   for (const exercise of workout.exercises) {
     const name = label(exercise.title) || "Exercise";
-    const entry: ExerciseReport = { name, lines: [] };
+    const entry: ExerciseReport = { name, supported: false, records: [], lines: [] };
     report.exercises.push(entry);
     const add = (kind: "prs" | "achievements" | "patterns" | "limitations", text: string) => {
       entry.lines.push(text);
@@ -426,7 +435,9 @@ export function generateWorkoutReport(
       add("limitations", "Incomplete or unsupported normal-set metrics; no performance comparison made.");
       continue;
     }
-    for (const line of prLines(current, allPreviousSessions(workout, history, exercise.exercise_template_id), workout, units)) {
+    entry.supported = true;
+    entry.records = prLines(current, allPreviousSessions(workout, history, exercise.exercise_template_id), workout, units);
+    for (const line of entry.records) {
       add("prs", line);
     }
     const previousSessions = recent.flatMap((entry) => {
@@ -453,7 +464,7 @@ export function generateWorkoutReport(
     // Always the most recent comparable session, never a more favorable older one.
     const baseline = previous[0];
     const series = [current, ...previous.slice(0, TREND_SESSIONS - 1)];
-    const { values, name: metric } = primaryValues(series);
+    const { values, name: metric, format } = primaryValues(series);
     const lowerIsBetter = current.kind === "pace";
     const gain = (index: number, other: number) => (values[index] - values[other]) / values[other] * (lowerIsBetter ? -1 : 1);
     const change = gain(0, 1);
@@ -482,11 +493,20 @@ export function generateWorkoutReport(
     const totalChange = gain(0, series.length - 1);
     const trend = series.length === TREND_SESSIONS && Math.abs(totalChange) >= 0.05
       && (differences.every((value) => value > 0) || differences.every((value) => value < 0));
+    const directionLabel = current.kind === "pace"
+      ? totalChange > 0 ? "faster" : "slower"
+      : totalChange > 0 ? "improving" : "decreasing";
+    const trendFact = `${directionLabel[0].toUpperCase()}${directionLabel.slice(1)} ${metric} across ${TREND_SESSIONS} sessions of this exercise (${percent(totalChange)} overall).`;
+    entry.comparison = {
+      direction: trend ? totalChange > 0 ? "up" : "down"
+        : achieved ? "up" : change <= -SAME_E1RM ? "down" : "steady",
+      trend: trend ? totalChange > 0 ? "up" : "down" : null,
+      noteworthy: trend || change <= -0.05,
+      fact: trend ? trendFact
+        : `${metric} ${format(values[0], units)} vs ${format(values[1], units)} in the previous comparable session.${change <= -0.05 ? " A lower result this time, not an established trend." : ""}`,
+    };
     if (trend) {
-      const directionLabel = current.kind === "pace"
-        ? totalChange > 0 ? "faster" : "slower"
-        : totalChange > 0 ? "improving" : "decreasing";
-      add("patterns", `${directionLabel[0].toUpperCase()}${directionLabel.slice(1)} ${metric} across ${TREND_SESSIONS} sessions of this exercise (${percent(totalChange)} overall).`);
+      add("patterns", trendFact);
     } else if (change > -0.05 || bestRepsUp) {
       // Not an achievement or established trend: still surface the 3-month context when it differs from "about the same".
       if (!achieved && notable) add("patterns", comparison);
@@ -514,8 +534,20 @@ function chartBlock(chart: ChartData) {
  * One section per exercise: heading, fact bullets, then its chart block. When the report is too long
  * whole trailing charts are dropped (never cut mid-block) before any text is truncated.
  */
-export function renderWorkoutReport(report: WorkoutReport): string {
-  const head = [`## ${markdownText(label(report.title))}`, markdownText(report.summary)];
+export function renderWorkoutReport(report: WorkoutReport, debrief: WorkoutDebrief = createWorkoutDebrief(report)): string {
+  const head = [
+    `## ${markdownText(label(report.title))}`,
+    "### Your workout, in perspective",
+    markdownText(debrief.takeaway),
+    ...(debrief.observations.length ? [debrief.observations.map((fact) => `- ${markdownText(fact)}`).join("\n")] : []),
+    markdownText(debrief.coverage),
+    ...(debrief.narration === "unavailable"
+      ? ["AI introduction unavailable. This debrief uses the recorded comparisons."] : []),
+    ...(debrief.question ? ["### A quick check-in", markdownText(debrief.question),
+      "Reply in this chat if you like. Your context can help us talk through the numbers."] : []),
+    "### Exercise details",
+    markdownText(report.summary),
+  ];
   const build = (maxCharts: number) => {
     let charts = 0;
     const sections = report.exercises.flatMap((exercise) => {

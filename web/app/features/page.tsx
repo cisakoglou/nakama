@@ -9,7 +9,7 @@ export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Features · Nakama",
-  description: "Turn your Hevy workouts into automatic progress reports, exercise charts and AI coaching grounded in your training history. Invite-only beta. Hevy Pro required.",
+  description: "Get an automatic workout debrief, grounded observations and a conversation about your training. Connect Hevy through its approval flow. Invite-only beta.",
 };
 
 export default function FeaturesPage() {
@@ -33,14 +33,14 @@ export default function FeaturesPage() {
             <p className="eyebrow">Nakama · AI strength companion</p>
             <h1 id="features-title">Every workout tells you something.<br /><span>Put it to work.</span></h1>
             <p className="fx-lead">
-              Keep logging in Hevy. Get automatic workout reports that show what improved and what is worth watching.
-              Then ask questions with AI coaching grounded in your training history and goals.
+              Keep logging in Hevy. Come back to a workout debrief that puts the numbers in perspective,
+              without grading your session. When something stands out, talk it through with your Nakama.
             </p>
             <div className="fx-hero-actions">
               <Link href="/" className="fx-cta">Sign in with your invite</Link>
               <a href="#sample-report" className="fx-cta-ghost">See a sample report</a>
             </div>
-            <p className="fx-note">Invite-only beta · Hevy Pro required · One-time report setup</p>
+            <p className="fx-note">Invite-only beta · Connect through Hevy · Reports start automatically</p>
             <p className="fx-trust">Your workouts stay in Hevy. You approve every Hevy change.</p>
           </div>
           <div id="sample-report"><FeatureIllustration kind="workout-report" /></div>
@@ -83,7 +83,7 @@ export default function FeaturesPage() {
 
         <section aria-labelledby="cta-title" className="fx-final fx-reveal">
           <h2 id="cta-title">You do the work.<br />Bring the progress into focus.</h2>
-          <p>Already invited? Connect Hevy, set up reports and find your next move with Nakama.</p>
+          <p>Already invited? Connect Hevy and start your next post-workout conversation.</p>
           <Link href="/" className="fx-cta">Sign in to Nakama</Link>
         </section>
       </main>
