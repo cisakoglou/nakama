@@ -40,9 +40,9 @@ export function HevyReportsView({ state, unavailable, unconfirmed = false, busy,
     <section aria-labelledby="hevy-reports-heading" className="mt-6 rounded-2xl border border-line p-5">
       <h2 id="hevy-reports-heading" className="text-lg font-semibold">Post-workout reports</h2>
       <p className="mt-3 text-sm leading-6 text-ink-muted">
-        When you save a new workout in Hevy, Nakama adds a report to your chats comparing each exercise with your
-        previous sessions of it (last session, 3-month average and personal records). Reports are created whether or
-        not you turn on notifications.
+        When you save a new workout in Hevy, Nakama adds a debrief to your chats: an overall perspective,
+        supporting observations, and an optional check-in when something stands out. Exercise comparisons and
+        charts follow underneath. Reports are created whether or not you turn on notifications.
       </p>
       {reconnectRequired && (
         <p className="mt-3 text-sm leading-6 text-ink-muted">Reports pause until you reconnect Hevy.</p>

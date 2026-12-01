@@ -443,7 +443,11 @@ still work without browser storage. The production prototype's browser-local
 chat is not automatically imported into an account.
 
 Coaching sends the conversation, preferences, and requested workout context
-to Anthropic. Hevy credentials are used only for server-side requests to Hevy,
+to Anthropic. Automatic workout debriefs also send a bounded set of calculated
+observations and comparison coverage to Anthropic for their introduction,
+without raw workout notes, workout IDs, or credentials. Check-in replies stay
+in the report chat; future automatic reports do not yet use those replies.
+Hevy credentials are used only for server-side requests to Hevy,
 not sent to the model prompt, a hosted MCP service or a subprocess.
 The pinned `hevy-mcp` package is used for offline tool-contract comparisons,
 not the account web app's request transport.
@@ -539,11 +543,32 @@ do not promise a frictionless connection until it has been tested.
 ## Post-workout reports
 
 After a new workout is logged in Hevy, Nakama adds a **Workout report** chat
-to that account. It lists what went well and notable positive or negative
-patterns against recent comparable workouts (same exercise and matching set
-layout), with stated limitations. It makes no medical or injury claims.
+to that account. It opens with an overall debrief: a short takeaway, up to two
+supporting observations and, when a recorded best or noteworthy lower result
+merits context, one optional check-in question. Comparable exercises can move
+in different directions; the debrief is not a score for the whole workout.
+Exercise-level facts and charts follow underneath with comparison coverage
+and limitations. A new report opens at the top so the debrief is seen first;
+existing multi-message conversations still open at the latest message.
 
-**Trigger: Hevy webhook.** Hevy Pro's developer settings
+Calculations, observation selection and check-in questions are deterministic.
+Only the opening is narrated by the same Haiku model used for chat, using
+`ANTHROPIC_API_KEY`. Each processing attempt makes at most one narration
+request, with no automatic model retries, an eight-second timeout and a
+350-token output cap. Narration adds provider usage; durable per-user cost
+budgets remain tracked in #7. When narration is unavailable or invalid, the
+report still delivers its factual debrief with an explicit notice and a
+non-sensitive warning in server logs. With insufficient comparison data,
+the factual starting-point message is used without a model request.
+No medical causes, workout grades or assumptions about effort are inferred.
+The reader can answer in the existing report chat; this does not add
+cross-report memory or change Hevy without approval.
+
+**OAuth connections:** approval through Connect Hevy enables reports by
+default using the signed app webhook described above. No per-user webhook
+setup is needed. Existing API-key connections retain the setup below.
+
+**Legacy API-key trigger: personal Hevy webhook.** Hevy Pro's developer settings
 (<https://hevy.com/settings?developer>) offer a webhook: a URL plus an
 authorization header. When a new workout is saved, Hevy POSTs
 `{"workoutId":"<uuid>"}` and expects HTTP 200 within five seconds. Hevy's

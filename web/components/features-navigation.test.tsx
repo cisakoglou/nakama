@@ -30,7 +30,8 @@ describe("public feature discoverability", () => {
     const html = renderToStaticMarkup(<SignInForm message={message} onRefresh={() => {}} />);
     expect(html).toMatch(/<a\b[^>]*href="\/features"[^>]*>See what Nakama can do<\/a>/);
     expect(html).toContain("Invited email address");
-    expect(html).toContain("Hevy Pro API key");
+    expect(html).toContain("approving access on Hevy");
+    expect(html).not.toContain("Hevy Pro API key");
     expect(mocks.client).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });

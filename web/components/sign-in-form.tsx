@@ -93,7 +93,7 @@ export function SignInForm({ message, onRefresh }: { message?: string; onRefresh
       )}
       {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
       <p className="mt-6 text-xs leading-5 text-ink-muted">
-        No Hevy password is requested. After signing in, connect your own Hevy Pro API key to meet your Nakama.
+        After signing in, connect Hevy by approving access on Hevy&apos;s website. Nakama does not ask for your Hevy password.
       </p>
       <a href="/features"
         className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline underline-offset-4 hover:text-brand-hover"

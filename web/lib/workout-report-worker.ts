@@ -7,6 +7,7 @@ import { createHevyClient, HevyConnectionChangedError, HevyRequestError, type He
 import { WORKOUT_REPORT_FIRST_ATTEMPT_DELAY_MS } from "@/lib/hevy-webhook";
 import { notifyReportReady, type ReportReadyPayload } from "@/lib/push";
 import type { Database } from "@/lib/supabase/database";
+import { narrateWorkoutDebrief } from "@/lib/workout-debrief-narrator";
 import {
   generateWorkoutReport, hevyWorkoutSchema, historyFromExerciseHistory, renderWorkoutReport, type HevyWorkout,
 } from "@/lib/workout-report";
@@ -184,7 +185,10 @@ async function processJob(queue: Queue, job: Job): Promise<Outcome> {
   try {
     const units = await queue.units(job.user_id);
     const history = await exerciseHistory(hevy, workout);
-    content = renderWorkoutReport(generateWorkoutReport(workout, history, units));
+    const report = generateWorkoutReport(workout, history, units);
+    const blockedBeforeNarration = await ineligible(queue, job);
+    if (blockedBeforeNarration) return blockedBeforeNarration;
+    content = renderWorkoutReport(report, await narrateWorkoutDebrief(report));
   } catch (error) {
     if (error instanceof HevyConnectionChangedError) return { status: "skipped", reason: "connection_changed" };
     if (error instanceof HevyConnectionError) return { status: "failed", reason: "hevy_unavailable", error };

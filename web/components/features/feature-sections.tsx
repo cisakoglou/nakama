@@ -38,8 +38,8 @@ export function FeatureRow({ feature, index }: { feature: Feature; index: number
 export function AccessSteps() {
   const steps = [
     { title: "Join the beta", description: "Already invited? Sign in with the email on your invitation and save your training preferences." },
-    { title: "Connect Hevy", description: "Add your Hevy Pro API key. Follow the setup in Nakama to switch on automatic workout reports." },
-    { title: "Keep training", description: "Log your workouts in Hevy as usual. Come back to your reports, ask questions and plan your next session." },
+    { title: "Connect Hevy", description: "Choose Connect Hevy and approve Nakama on Hevy's website. Automatic reports start enabled; you can turn them off in settings." },
+    { title: "Keep training", description: "Save your next workout in Hevy. Read your debrief and reply if you want to explore what the numbers mean for you." },
   ];
   return (
     <section id="getting-started" aria-labelledby="access-title" className="fx-access fx-reveal">
@@ -68,8 +68,8 @@ export function FeatureCard({ feature }: { feature: Feature }) {
 
 export function WhyNakama() {
   const reasons = [
-    { title: "No prompt needed for every report", text: "Once reports are set up, saving your workout in Hevy starts the analysis. You do not have to ask for it each time." },
-    { title: "Less explaining. More context.", text: "Ask for coaching with your workout history and saved goals in view, instead of copying your training into a blank conversation." },
+    { title: "The conversation comes to you", text: "Saving a workout in Hevy starts your debrief. No prompt or copying your workout into another chat each time." },
+    { title: "Perspective, not a score", text: "Progress, steady days and lower results all deserve context. A check-in can help you explain what the numbers cannot." },
     { title: "Keep the tracker you already use", text: "Hevy stays where you log your workouts. Nakama helps you interpret them, and asks before making any Hevy changes." },
   ];
   return <section id="why-nakama" aria-labelledby="why-title" className="fx-why fx-reveal">
