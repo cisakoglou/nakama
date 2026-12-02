@@ -15,6 +15,11 @@ or update routines through conversation.
 [Project board](https://github.com/users/cisakoglou/projects/1) ·
 [Track work](https://github.com/cisakoglou/nakama/issues)
 
+<p align="center">
+  <img src="img/screens/nakama-screens.png" alt="Four Nakama phone screens: a coaching chat about bench press progress and a workout report with a new personal record and a 3-month max-weight chart, each shown in the light and dark theme" width="880">
+</p>
+<p align="center"><sub>Illustrative screens with sample data: coaching chat and post-workout report, in light and dark mode.</sub></p>
+
 ## Why "Nakama"?
 
 Nakama is a Japanese word meaning a companion, fellow member, or someone in
