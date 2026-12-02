@@ -11,6 +11,15 @@ const RANGE_MONTHS: Record<Range, number> = { "3m": 3, "6m": 6, "9m": 9, "1y": 1
 const WEEKLY_RANGES: ReadonlySet<Range> = new Set(["9m", "1y"]);
 const KG_TO_LB = 2.2046226218;
 export const MAX_POINTS = 60;
+
+/** m:ss, or h:mm:ss from one hour up. */
+export function formatDuration(totalSeconds: number) {
+  const seconds = Math.round(totalSeconds);
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const ss = String(seconds % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const templateIdSchema = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
@@ -62,33 +71,57 @@ export type Session = {
   /** Workout date as written in its own timestamp (no timezone conversion), like the report. */
   date: string;
   start: string;
-  kind: "strength" | "bodyweight";
+  kind: "strength" | "bodyweight" | "hold";
   /** kg */
   volume: number;
   /** kg */
   maxWeight: number;
   totalReps: number;
+  /** seconds; holds only (0 otherwise) */
+  longestHold: number;
+  /** seconds; holds only (0 otherwise) */
+  totalHold: number;
+  /** kg of added load; holds only */
+  holdLoad: number;
 };
 
 const positive = (value: number | null | undefined): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0;
 
-/** Same classification as the report: only `normal` sets; every one must be a rep set with a load >= 0. */
-function summarize(sets: Entry[]): Pick<Session, "kind" | "volume" | "maxWeight" | "totalReps"> | null {
+/**
+ * Same classification as the report: only `normal` sets. Reps sets with a missing/0/positive load are bodyweight
+ * (no load anywhere) or strength (a missing weight counts as 0 kg); timed sets with no reps/distance are holds.
+ */
+function summarize(sets: Entry[]): Pick<Session, "kind" | "volume" | "maxWeight" | "totalReps" | "longestHold" | "totalHold" | "holdLoad"> | null {
   const normal = sets.filter((set) => set.set_type === "normal");
   if (!normal.length) return null;
-  const repSets = normal.every((set) => positive(set.reps) && Number.isInteger(set.reps)
-    && typeof set.weight_kg === "number" && set.weight_kg >= 0
+  const load = (set: Entry) => (positive(set.weight_kg) ? set.weight_kg : 0);
+  const validLoad = (set: Entry) => set.weight_kg == null || set.weight_kg >= 0;
+  const none = { volume: 0, maxWeight: 0, totalReps: 0, longestHold: 0, totalHold: 0, holdLoad: 0 };
+  const repSets = normal.every((set) => positive(set.reps) && Number.isInteger(set.reps) && validLoad(set)
     && !positive(set.distance_meters) && !positive(set.duration_seconds));
-  if (!repSets) return null;
-  const totalReps = normal.reduce((total, set) => total + set.reps!, 0);
-  if (normal.every((set) => set.weight_kg === 0)) return { kind: "bodyweight", volume: 0, maxWeight: 0, totalReps };
-  return {
-    kind: "strength",
-    volume: normal.reduce((total, set) => total + set.weight_kg! * set.reps!, 0),
-    maxWeight: Math.max(...normal.map((set) => set.weight_kg!)),
-    totalReps,
-  };
+  if (repSets) {
+    const totalReps = normal.reduce((total, set) => total + set.reps!, 0);
+    if (normal.every((set) => load(set) === 0)) return { ...none, kind: "bodyweight", totalReps };
+    return {
+      ...none,
+      kind: "strength",
+      volume: normal.reduce((total, set) => total + load(set) * set.reps!, 0),
+      maxWeight: Math.max(...normal.map(load)),
+      totalReps,
+    };
+  }
+  const holdSets = normal.every((set) => positive(set.duration_seconds) && !positive(set.reps)
+    && !positive(set.distance_meters) && validLoad(set));
+  if (holdSets) {
+    return {
+      ...none, kind: "hold",
+      longestHold: Math.max(...normal.map((set) => set.duration_seconds!)),
+      totalHold: normal.reduce((total, set) => total + set.duration_seconds!, 0),
+      holdLoad: Math.max(...normal.map(load)),
+    };
+  }
+  return null;
 }
 
 /** Groups Hevy exercise_history entries (one per set) into per-workout sessions within [start, end], oldest first. */
@@ -113,9 +146,9 @@ export function sessionsFromHistory(entries: unknown[], templateId: string, star
 
 type Point = { date: string; value: number };
 export type RangeSeries = {
-  key: "volume" | "max_weight" | "total_reps";
+  key: "volume" | "max_weight" | "total_reps" | "longest_hold" | "total_hold";
   label: string;
-  unit: "kg" | "lb" | "reps";
+  unit: "kg" | "lb" | "reps" | "s";
   points: Point[];
 };
 export type RangeChart = {
@@ -152,7 +185,12 @@ export function buildRangeChart(input: {
   const granularity: Granularity = WEEKLY_RANGES.has(range) || sessions.length > MAX_POINTS ? "week" : "session";
   const convert = (kg: number) => round1(units === "lb" ? kg * KG_TO_LB : kg);
   const shape = (points: Point[]) => (granularity === "week" ? weeklyBest(points) : points).slice(-MAX_POINTS);
-  const series: RangeSeries[] = latest.kind === "bodyweight"
+  const series: RangeSeries[] = latest.kind === "hold"
+    ? [{ key: "longest_hold", label: "Longest hold", unit: "s",
+      points: shape(sessions.map((s) => ({ date: s.date, value: round1(s.longestHold) }))) },
+    { key: "total_hold", label: "Total hold time", unit: "s",
+      points: shape(sessions.map((s) => ({ date: s.date, value: round1(s.totalHold) }))) }]
+    : latest.kind === "bodyweight"
     ? [{ key: "total_reps", label: "Total reps", unit: "reps",
       points: shape(sessions.map((s) => ({ date: s.date, value: round1(s.totalReps) }))) }]
     : [

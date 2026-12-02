@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createWorkoutDebrief, type WorkoutDebrief } from "@/lib/workout-debrief";
+import { formatDuration } from "@/lib/exercise-series";
 
 const metricSchema = z.number().finite().nullish();
 const setSchema = z.object({
@@ -117,12 +118,14 @@ type Units = "kg" | "lb";
 type Summary =
   | { kind: "strength"; e1rm: number | null; topWeight: number; topReps: number; volume: number; sets: number }
   | { kind: "bodyweight"; bestReps: number; totalReps: number; sets: number }
+  /** Timed holds (planks, wall sits). `load` is the top added weight in kg (0 = bodyweight). */
+  | { kind: "hold"; longest: number; totalSeconds: number; load: number; sets: number }
   | { kind: "pace"; distance: number; pace: number; sets: number };
 
 export type ChartSeries = {
-  key: "volume" | "max_weight" | "total_reps";
+  key: "volume" | "max_weight" | "total_reps" | "longest_hold" | "total_hold";
   label: string;
-  unit: "kg" | "lb" | "reps";
+  unit: "kg" | "lb" | "reps" | "s";
   points: { date: string; value: number }[];
 };
 
@@ -186,25 +189,52 @@ function workingSets(exercise: Exercise) {
   return [...sets].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
 }
 
+/** Added load of a set in kg: Hevy's reps-only exercises send null/omitted weight, which means no added load. */
+function load(set: WorkoutSet) {
+  return positive(set.weight_kg) ? set.weight_kg : 0;
+}
+
+/** A missing weight is fine (reps-only / bodyweight); a present one must be a non-negative number. */
+function validLoad(set: WorkoutSet) {
+  return set.weight_kg == null || (Number.isFinite(set.weight_kg) && set.weight_kg >= 0);
+}
+
+/** Loads are compared at 0.1 kg precision. */
+function sameLoad(a: number, b: number) {
+  return Math.round(a * 10) === Math.round(b * 10);
+}
+
+/**
+ * Normal sets only. Reps sets (positive integer reps, weight null/omitted/0 or positive) are bodyweight when no
+ * set has a load and strength otherwise; in a mixed exercise a missing weight counts as 0 kg. Timed sets (positive
+ * duration, no reps, no distance) are holds, with the load as optional context.
+ */
 function summarize(exercise: Exercise): Summary | null {
   const sets = workingSets(exercise);
   if (!sets.length) return null;
-  if (sets.every((set) => positive(set.reps) && Number.isInteger(set.reps)
-    && typeof set.weight_kg === "number" && set.weight_kg >= 0
+  if (sets.every((set) => positive(set.reps) && Number.isInteger(set.reps) && validLoad(set)
     && !positive(set.distance_meters) && !positive(set.duration_seconds))) {
     const reps = sets.map((set) => set.reps as number);
-    if (sets.every((set) => set.weight_kg === 0)) {
+    if (sets.every((set) => load(set) === 0)) {
       return { kind: "bodyweight", bestReps: Math.max(...reps), totalReps: reps.reduce((a, b) => a + b, 0), sets: sets.length };
     }
     const estimates = sets.map(epley).filter((value): value is number => value !== null);
-    const top = sets.reduce((best, set) => (set.weight_kg! > best.weight_kg!
-      || (set.weight_kg === best.weight_kg && set.reps! > best.reps!) ? set : best));
+    const top = sets.reduce((best, set) => (load(set) > load(best)
+      || (load(set) === load(best) && set.reps! > best.reps!) ? set : best));
     return {
       kind: "strength",
       e1rm: estimates.length ? Math.max(...estimates) : null,
-      topWeight: top.weight_kg!, topReps: top.reps!,
-      volume: sets.reduce((total, set) => total + set.weight_kg! * set.reps!, 0),
+      topWeight: load(top), topReps: top.reps!,
+      volume: sets.reduce((total, set) => total + load(set) * set.reps!, 0),
       sets: sets.length,
+    };
+  }
+  if (sets.every((set) => positive(set.duration_seconds) && !positive(set.reps)
+    && !positive(set.distance_meters) && validLoad(set))) {
+    const seconds = sets.map((set) => set.duration_seconds as number);
+    return {
+      kind: "hold", longest: Math.max(...seconds), totalSeconds: seconds.reduce((a, b) => a + b, 0),
+      load: Math.max(...sets.map(load)), sets: sets.length,
     };
   }
   if (sets.every((set) => positive(set.distance_meters) && positive(set.duration_seconds)
@@ -272,7 +302,9 @@ function allPreviousSessions(workout: HevyWorkout, history: HevyWorkout[], templ
 /** All-time PR lines: only when this session strictly beats every earlier session of the exercise. */
 function prLines(current: Summary, earlier: { summary: Summary; start: string }[], workout: HevyWorkout, units: Units) {
   if (current.kind === "pace") return [];
-  const same = earlier.filter((entry) => entry.summary.kind === current.kind);
+  // Holds are only compared at the same added load: a weighted hold is not a record against a bodyweight one.
+  const same = earlier.filter((entry) => entry.summary.kind === current.kind
+    && (current.kind !== "hold" || sameLoad(current.load, (entry.summary as typeof current).load)));
   if (!same.length) return [];
   const show = (kg: number) => `${number(units === "lb" ? kg * KG_TO_LB : kg)} ${units}`;
   const round = (kg: number) => Number((units === "lb" ? kg * KG_TO_LB : kg).toFixed(1));
@@ -289,6 +321,14 @@ function prLines(current: Summary, earlier: { summary: Summary; start: string }[
     const previous = best((summary) => (summary as typeof current).bestReps);
     if (previous && current.bestReps > previous.value) {
       lines.push(`🏆 New PR: ${current.bestReps} reps in a set (previous best ${previous.value}, ${prDate(previous.start, workout.start_time)})`);
+    }
+    return lines;
+  }
+  if (current.kind === "hold") {
+    const previous = best((summary) => (summary as typeof current).longest);
+    if (previous && current.longest > previous.value) {
+      const withLoad = current.load > 0 ? ` with ${show(current.load)}` : "";
+      lines.push(`🏆 New PR: longest hold ${formatDuration(current.longest)}${withLoad} (previous best ${formatDuration(previous.value)}, ${prDate(previous.start, workout.start_time)})`);
     }
     return lines;
   }
@@ -313,6 +353,9 @@ function primaryValues(series: Summary[]): { values: number[]; name: string; for
   if (first.kind === "bodyweight") {
     return { values: series.map((s) => (s as typeof first).bestReps), name: "best-set reps", format: (value) => `${number(value)} reps` };
   }
+  if (first.kind === "hold") {
+    return { values: series.map((s) => (s as typeof first).longest), name: "longest hold", format: (value) => formatDuration(value) };
+  }
   const strengths = series as (typeof first)[];
   if (strengths.every((s) => s.e1rm !== null)) {
     return { values: strengths.map((s) => s.e1rm!), name: "estimated 1RM", format: weight };
@@ -327,6 +370,14 @@ function describe(current: Summary, previous: Summary, units: Units, change: num
   }
   if (current.kind === "bodyweight" && previous.kind === "bodyweight") {
     return `best set ${current.bestReps} vs ${previous.bestReps} reps (${percent(change)}); ${current.totalReps} total reps vs ${previous.totalReps}`;
+  }
+  if (current.kind === "hold" && previous.kind === "hold") {
+    const loadText = (kg: number) => kg > 0 ? `with ${w(kg)}` : "at bodyweight";
+    if (!sameLoad(current.load, previous.load)) {
+      return `held ${formatDuration(current.longest)} ${loadText(current.load)} vs ${formatDuration(previous.longest)} ${loadText(previous.load)}; total hold time ${formatDuration(current.totalSeconds)} vs ${formatDuration(previous.totalSeconds)}`;
+    }
+    const at = current.load > 0 ? ` (${loadText(current.load)})` : "";
+    return `longest hold ${formatDuration(current.longest)} vs ${formatDuration(previous.longest)} (${percent(change)})${at}; total hold time ${formatDuration(current.totalSeconds)} vs ${formatDuration(previous.totalSeconds)}`;
   }
   if (current.kind === "strength" && previous.kind === "strength") {
     const parts = [];
@@ -386,7 +437,12 @@ function buildChart(
   const recent = sessions.slice(-MAX_POINTS);
   if (recent.length < 2) return null;
   const convert = (kg: number) => round1(units === "lb" ? kg * KG_TO_LB : kg);
-  const series: ChartSeries[] = current.kind === "bodyweight"
+  const series: ChartSeries[] = current.kind === "hold"
+    ? [{ key: "longest_hold", label: "Longest hold", unit: "s",
+      points: recent.map(({ date, summary }) => ({ date, value: round1((summary as typeof current).longest) })) },
+    { key: "total_hold", label: "Total hold time", unit: "s",
+      points: recent.map(({ date, summary }) => ({ date, value: round1((summary as typeof current).totalSeconds) })) }]
+    : current.kind === "bodyweight"
     ? [{ key: "total_reps", label: "Total reps", unit: "reps",
       points: recent.map(({ date, summary }) => ({ date, value: round1((summary as typeof current).totalReps) })) }]
     : [
@@ -432,7 +488,7 @@ export function generateWorkoutReport(
     }
     const current = summarize(exercise);
     if (!current) {
-      add("limitations", "Incomplete or unsupported normal-set metrics; no performance comparison made.");
+      add("limitations", "Incomplete or unsupported normal-set metrics (only reps with optional weight, timed holds, and distance with duration are compared); no performance comparison made.");
       continue;
     }
     entry.supported = true;
@@ -466,13 +522,22 @@ export function generateWorkoutReport(
     const series = [current, ...previous.slice(0, TREND_SESSIONS - 1)];
     const { values, name: metric, format } = primaryValues(series);
     const lowerIsBetter = current.kind === "pace";
+    // Holds at a different added load than the baseline are a load change, never a better or worse result.
+    if (current.kind === "hold" && baseline.kind === "hold" && !sameLoad(current.load, baseline.load)) {
+      const fact = `${describe(current, baseline, units, 0)} in the previous session of this exercise. The added load changed, so this is a change in load rather than a lower or higher result.`;
+      entry.comparison = { direction: "steady", trend: null, noteworthy: false, fact };
+      add("patterns", fact);
+      continue;
+    }
     const gain = (index: number, other: number) => (values[index] - values[other]) / values[other] * (lowerIsBetter ? -1 : 1);
     const change = gain(0, 1);
 
     // Same per-session metric over every comparable previous session in the window.
     const all = primaryValues([current, ...previous]);
     const currentValue = all.values[0];
-    const earlier = all.values.slice(1);
+    // Holds are averaged only over sessions at the same added load.
+    const earlier = all.values.slice(1).filter((_, index) =>
+      current.kind !== "hold" || sameLoad(current.load, (previous[index] as typeof current).load));
     const relative = (reference: number) => (currentValue - reference) / reference * (lowerIsBetter ? -1 : 1);
     const clauses: string[] = [];
     let notable = false;
@@ -491,7 +556,9 @@ export function generateWorkoutReport(
     if (achieved) add("achievements", comparison);
     const differences = series.slice(0, -1).map((_, index) => gain(index, index + 1));
     const totalChange = gain(0, series.length - 1);
-    const trend = series.length === TREND_SESSIONS && Math.abs(totalChange) >= 0.05
+    const loadsMatch = current.kind !== "hold"
+      || series.every((s) => sameLoad(current.load, (s as typeof current).load));
+    const trend = loadsMatch && series.length === TREND_SESSIONS && Math.abs(totalChange) >= 0.05
       && (differences.every((value) => value > 0) || differences.every((value) => value < 0));
     const directionLabel = current.kind === "pace"
       ? totalChange > 0 ? "faster" : "slower"

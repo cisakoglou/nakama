@@ -279,3 +279,13 @@ describe("How to read this report", () => {
     expect(renderToStaticMarkup(<CoachingText text={"Just chatting about `nakama-chart` blocks\n\n```json\n{}\n```"} />)).not.toContain("report-guide");
   });
 });
+
+describe("hold charts", () => {
+  it("shows durations as m:ss without a unit suffix", () => {
+    const block = { v: 1, title: "Plank", current_date: "2026-11-18", series: [{ key: "longest_hold", label: "Longest hold", unit: "s", points: [{ date: "2026-11-10", value: 45 }, { date: "2026-11-18", value: 65 }] }] };
+    const html = renderToStaticMarkup(<ReportChart text={JSON.stringify(block)} />);
+    expect(html).toContain('<figcaption class="report-chart-label">Longest hold</figcaption>');
+    expect(html).toContain("from 0:45 on 10 Nov to 1:05 on 18 Nov");
+    expect(html).toContain("<td>1:05</td>");
+  });
+});
