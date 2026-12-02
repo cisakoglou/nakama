@@ -33,6 +33,8 @@ export default {
           line: token("error-line"),
         },
         "on-error-soft": token("on-error-soft"),
+        // Focus rings: translucent apricot in dark (unchanged), solid brand-text in light (>= 3:1 on cream).
+        focus: "rgb(var(--focus) / var(--focus-alpha))",
         success: token("success"),
         warning: token("warning"),
       },

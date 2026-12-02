@@ -68,10 +68,10 @@ export function CopyField({ label, value, hint }: { label: string; value: string
         <input
           ref={inputRef} readOnly value={value} onFocus={(event) => event.target.select()}
           id={`webhook-${label.replace(/\W+/g, "-").toLowerCase()}`}
-          className="min-w-0 flex-1 rounded-xl border border-line bg-canvas px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand/40"
+          className="min-w-0 flex-1 rounded-xl border border-line bg-canvas px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-focus"
         />
         <button type="button" onClick={copy}
-          className="min-h-11 shrink-0 rounded-xl border border-brand-text px-4 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-brand/40"
+          className="min-h-11 shrink-0 rounded-xl border border-brand-text px-4 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-focus"
         >{message && !failed ? "Copied" : "Copy"}<span className="sr-only"> {label}</span></button>
       </div>
       <p aria-live="polite" role="status" className={`mt-1 min-h-5 text-xs ${failed ? "text-error" : "text-ink-muted"}`}>{message}</p>
@@ -155,7 +155,7 @@ export function WebhookSetupView({ status, created, busy, error, onGenerate, onT
             <Step n={2} title="Open Hevy developer settings">
               <p className={hint}>Sign in if asked, then find <strong className="text-ink">Webhooks</strong>. Keep this tab open.</p>
               <a href="https://hevy.com/settings?developer" target="_blank" rel="noopener noreferrer"
-                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-text px-4 py-2 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-brand/40">
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-text px-4 py-2 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-focus">
                 Open Hevy website
                 <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
                   <path d="M11 3h6v6M17 3l-9 9M8 3H3v14h14v-5" />

@@ -193,7 +193,7 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
             }}
             rows={2} maxLength={8000} disabled={busy || navigating || locked || !draft.ready || messages.length >= 39}
             placeholder="What’s your next move?"
-            className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-50"
+            className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50"
           />
           <button type="submit" disabled={busy || navigating || locked || !draft.ready || !draft.input.trim() || messages.length >= 39}
             className="min-h-12 rounded-xl bg-brand px-4 text-sm font-semibold disabled:opacity-50" aria-label="Send message">↑</button>

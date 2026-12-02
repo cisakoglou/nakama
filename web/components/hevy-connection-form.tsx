@@ -93,7 +93,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
                 </p>
                 <a
                   href="https://hevy.com/settings?developer" target="_blank" rel="noopener noreferrer"
-                  className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-text px-4 py-2 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-brand/40"
+                  className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-text px-4 py-2 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-focus"
                 >
                   Open Hevy website
                   <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
@@ -139,7 +139,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
                     aria-describedby="hevy-setup-help hevy-key-help"
                     value={apiKey} onChange={(event) => setApiKey(event.target.value)}
                     maxLength={512} required disabled={busy}
-                    className="mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-brand/40"
+                    className="mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus"
                   />
                   <button
                     type="submit" disabled={busy || !apiKey.trim()}
@@ -192,8 +192,8 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
 }
 
 const card = "mt-6 rounded-2xl border border-line p-5";
-const primaryButton = "min-h-11 w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-50";
-const linkButton = "min-h-11 text-sm underline underline-offset-4 focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-50";
+const primaryButton = "min-h-11 w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50";
+const linkButton = "min-h-11 text-sm underline underline-offset-4 focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50";
 
 /** Result of coming back from Hevy. The query parameter is a hint; `connection` is the real, reloaded state. */
 export function OAuthReturnNotice({ result, connection, busy = false, onRetry }: {
@@ -204,7 +204,7 @@ export function OAuthReturnNotice({ result, connection, busy = false, onRetry }:
   if (result.kind === "connected") {
     const ok = connection.connected && connection.method === "oauth" && connection.state !== "reconnect_required";
     return (
-      <div ref={ref} tabIndex={-1} role="status" className="mt-4 rounded-xl border border-line bg-canvas p-4 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-brand/40">
+      <div ref={ref} tabIndex={-1} role="status" className="mt-4 rounded-xl border border-line bg-canvas p-4 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-focus">
         {ok
           ? "Hevy is connected. Your workouts can now be read."
           : "We could not confirm the Hevy connection yet. Check the state below and try again if needed."}
@@ -212,7 +212,7 @@ export function OAuthReturnNotice({ result, connection, busy = false, onRetry }:
     );
   }
   return (
-    <div ref={ref} tabIndex={-1} role="alert" className="mt-4 rounded-xl border border-line bg-canvas p-4 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-brand/40">
+    <div ref={ref} tabIndex={-1} role="alert" className="mt-4 rounded-xl border border-line bg-canvas p-4 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-focus">
       <p>{oauthErrorMessage(result.code)}</p>
       {onRetry && canRetryOAuth(result.code) && (
         <button type="button" onClick={onRetry} disabled={busy} className={`${linkButton} mt-1`}>

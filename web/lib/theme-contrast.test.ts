@@ -59,12 +59,25 @@ const PAIRS: [string, string, number][] = [
   ["ink", "bubble", TEXT], ["tool-error", "canvas", TEXT],
   // Large text, icons, focus outlines, status dots, chart lines.
   ["brand-text", "raised", UI], ["icon-warm", "surface", UI], ["icon-muted", "surface", UI],
-  ["success", "surface", UI], ["warning", "surface", UI], ["chart-1", "canvas", UI],
+  ["success", "surface", UI], ["warning", "surface", UI], ["chart-1", "canvas", UI], ["chart-1", "surface", UI],
+  ["chart-2", "canvas", UI], ["chart-2", "surface", UI],
 ];
 
 describe.each(Object.entries(themes))("%s theme contrast", (_name, theme) => {
   it.each(PAIRS)("%s on %s ≥ %s:1", (fg, bg, min) => {
     expect(contrast(color(theme, fg), color(theme, bg))).toBeGreaterThanOrEqual(min);
+  });
+});
+
+// Light focus rings are opaque brand-text; dark keeps the original translucent apricot (--focus-alpha .4).
+describe("light focus indicator", () => {
+  it.each(["canvas", "surface", "raised", "brand-soft"])("focus ring on %s ≥ 3:1", (bg) => {
+    expect(themes.light["focus-alpha"]).toBe("1");
+    expect(contrast(color(themes.light, "focus"), color(themes.light, bg))).toBeGreaterThanOrEqual(UI);
+  });
+
+  it("composer focus border (brand-deep) on surface ≥ 3:1", () => {
+    expect(contrast(color(themes.light, "brand-deep"), color(themes.light, "surface"))).toBeGreaterThanOrEqual(UI);
   });
 });
 

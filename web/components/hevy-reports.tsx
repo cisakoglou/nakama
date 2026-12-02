@@ -61,7 +61,7 @@ export function HevyReportsView({ state, unavailable, unconfirmed = false, busy,
             <button
               type="button" role="switch" aria-checked={state.enabled} aria-labelledby="hevy-reports-label"
               disabled={busy || unconfirmed} onClick={() => onToggle(!state.enabled)}
-              className={`relative inline-flex h-11 w-16 shrink-0 items-center rounded-full border border-line px-1 focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-50 ${state.enabled ? "bg-brand" : "bg-canvas"}`}
+              className={`relative inline-flex h-11 w-16 shrink-0 items-center rounded-full border border-line px-1 focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50 ${state.enabled ? "bg-brand" : "bg-canvas"}`}
             >
               <span aria-hidden="true" className={`h-8 w-8 rounded-full bg-surface shadow transition-transform ${state.enabled ? "translate-x-6" : ""}`} />
               <span className="sr-only">{state.enabled ? "On" : "Off"}</span>

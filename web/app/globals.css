@@ -15,6 +15,8 @@
   --error: 239 175 166; --error-soft: 254 242 242; --error-line: 254 202 202; --on-error-soft: 185 28 28;
   --success: 22 163 74; --warning: 245 158 11; --sage: 168 180 154; --sage-text: 168 180 154; --overlay: 255 255 255;
   --chart-1: 240 163 95; --chart-2: 57 135 229;
+  /* Focus rings: dark keeps the original translucent apricot; light uses brand-text for >= 3:1. */
+  --focus: 240 163 95; --focus-alpha: .4;
   --theme-color: #18120f;
   --page-glow: #6f49312b;
   --text-soft: #d8cabe; --text-body: #eadfd4; --text-heading: #f1dfcf; --text-strong: #fff8ef; --text-detail: #e3d6ca;
@@ -48,7 +50,8 @@
   --brand-text: 168 85 18; --brand-text-hover: 138 69 16; --on-brand: 62 45 32; --on-brand-soft: 135 67 16;
   --error: 179 38 30; --error-soft: 251 234 230; --error-line: 239 196 188; --on-error-soft: 179 38 30;
   --success: 79 107 58; --warning: 148 98 0; --sage: 139 154 120; --sage-text: 86 106 69; --overlay: 43 29 20;
-  --chart-1: 168 85 18; --chart-2: 139 154 120;
+  --chart-1: 168 85 18; --chart-2: 122 138 103;
+  --focus: 168 85 18; --focus-alpha: 1;
   --theme-color: #faf5ee;
   --page-glow: #f0a35f1f;
   --text-soft: #4a3628; --text-body: #3a2a1f; --text-heading: #2b1d14; --text-strong: #1f140d; --text-detail: #4a3628;
@@ -78,7 +81,8 @@
     --brand-text: 168 85 18; --brand-text-hover: 138 69 16; --on-brand: 62 45 32; --on-brand-soft: 135 67 16;
     --error: 179 38 30; --error-soft: 251 234 230; --error-line: 239 196 188; --on-error-soft: 179 38 30;
     --success: 79 107 58; --warning: 148 98 0; --sage: 139 154 120; --sage-text: 86 106 69; --overlay: 43 29 20;
-    --chart-1: 168 85 18; --chart-2: 139 154 120;
+    --chart-1: 168 85 18; --chart-2: 122 138 103;
+    --focus: 168 85 18; --focus-alpha: 1;
     --theme-color: #faf5ee;
     --page-glow: #f0a35f1f;
     --text-soft: #4a3628; --text-body: #3a2a1f; --text-heading: #2b1d14; --text-strong: #1f140d; --text-detail: #4a3628;
@@ -195,7 +199,7 @@ button.bg-brand:enabled:hover { background: rgb(var(--brand-hover)); transform: 
 .chat-dialog-card > p { margin: 11px 0 20px; color: var(--night-muted); font-size: 13px; line-height: 1.75; }
 .chat-dialog-card > label { display: block; margin-bottom: 8px; color: var(--text-label); font-size: 12px; font-weight: 600; }
 .chat-dialog-card > input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--border-input); border-radius: 11px; background: rgb(var(--sunken)); color: var(--atlas-cream); font-size: 16px; }
-.chat-dialog-card > input:focus { border-color: var(--accent-text); outline: 2px solid rgb(var(--brand) / 0.4); outline-offset: 2px; }
+.chat-dialog-card > input:focus { border-color: var(--accent-text); outline: 2px solid rgb(var(--focus) / var(--focus-alpha)); outline-offset: 2px; }
 .chat-dialog-card > input[aria-invalid=true] { border-color: rgb(var(--error)); }
 .chat-dialog-card > .chat-dialog-error { margin-bottom: 0; color: rgb(var(--error)); }
 .chat-dialog-reference { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border-ref); border-radius: 11px; background: rgb(var(--sunken) / 0.4667); font-size: 13px; }
@@ -504,7 +508,7 @@ button.bg-brand:enabled:hover { background: rgb(var(--brand-hover)); transform: 
 .report-chart-grid, .report-chart-leader { stroke: rgb(var(--line)); stroke-width: 1; }
 .report-chart-series { --series: rgb(var(--chart-1)); }
 /* Dark: volume is blue (dataviz dark slot 1, 5.1:1 on canvas); max weight and reps brand orange (8.9:1). Light: brand-text
-   (4.9:1) and sage secondary. Labels always name the series. */
+   (4.9:1) and a darker sage secondary (3.4:1). Labels always name the series. */
 .report-chart-volume { --series: rgb(var(--chart-2)); }
 .report-chart-line { stroke: var(--series); stroke-width: 2; stroke-linecap: round; }
 .report-chart-dot { fill: rgb(var(--canvas)); stroke: var(--series); stroke-width: 1.5; }

@@ -47,7 +47,7 @@ export function SignInForm({ message, onRefresh }: { message?: string; onRefresh
     }
   }
 
-  const inputClass = "mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-brand/40";
+  const inputClass = "mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus";
   const buttonClass = "mt-4 w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50";
 
   return (

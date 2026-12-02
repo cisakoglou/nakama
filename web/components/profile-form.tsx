@@ -43,7 +43,7 @@ export function ProfileForm({ profile, onSaved, onCancel }: {
     }
   }
 
-  const inputClass = "mt-2 w-full rounded-xl border border-line bg-canvas px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-brand/40";
+  const inputClass = "mt-2 w-full rounded-xl border border-line bg-canvas px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus";
 
   return (
     <form onSubmit={save} className="mt-4">
