@@ -215,10 +215,90 @@ describe("workout report comparisons", () => {
     expect(report.achievements[0]).toContain("best set 12 vs 10 reps");
     const same = generateWorkoutReport(workout(10, [strength([12], 0)]), [workout(9, [strength([10], 0)])]);
     expect(same.achievements[0]).toContain("12 total reps vs 10");
-    const missing = { ...strength([10]), sets: [{ type: "normal" as const, reps: 10, weight_kg: null }] };
-    const unsupported = generateWorkoutReport(workout(10, [strength([12], 0)]), [workout(9, [missing])]);
+    const noReps = { ...strength([10]), sets: [{ type: "normal" as const, reps: null, weight_kg: 0 }] };
+    const unsupported = generateWorkoutReport(workout(10, [strength([12], 0)]), [workout(9, [noReps])]);
     expect(unsupported.achievements).toEqual([]);
     expect(unsupported.limitations.join(" ")).toContain("no comparable normal-set metrics");
+  });
+
+  const reps = (counts: (number | null)[], weights: (number | null | undefined)[], id = "crunch", title = "Crunch"): Exercise => ({
+    title, exercise_template_id: id,
+    sets: counts.map((count, index) => ({ index, type: "normal" as const, reps: count, weight_kg: weights[index] ?? weights[0] })),
+  });
+
+  it("compares reps-only exercises with null or omitted weight and reports a PR", () => {
+    const current = reps([25, 20], [null]);
+    const omitted = { ...reps([20, 18], [undefined]), sets: [{ type: "normal" as const, index: 0, reps: 20 }, { type: "normal" as const, index: 1, reps: 18 }] };
+    const report = generateWorkoutReport(workout(10, [current]), [workout(9, [omitted])]);
+    expect(report.exercises[0].supported).toBe(true);
+    expect(report.achievements[0]).toContain("best set 25 vs 20 reps");
+    expect(report.achievements[0]).toContain("45 total reps vs 38");
+    expect(report.prs[0]).toContain("New PR: 25 reps in a set (previous best 20");
+    expect(report.exercises[0].chart?.series[0]).toMatchObject({ key: "total_reps" });
+  });
+
+  it("treats a missing weight as 0 kg within a weighted exercise", () => {
+    const mixed = reps([8, 8, 6], [null, 10, 10], "pullup", "Pull up");
+    const previous = reps([8, 8, 6], [null, 5, 5], "pullup", "Pull up");
+    const report = generateWorkoutReport(workout(10, [mixed]), [workout(9, [previous])]);
+    expect(report.exercises[0].supported).toBe(true);
+    expect(report.achievements[0]).toContain("total volume 140 kg vs 70 kg");
+  });
+
+  describe("timed holds", () => {
+    const hold = (seconds: number[], weight: number | null = null, id = "plank"): Exercise => ({
+      title: "Plank", exercise_template_id: id,
+      sets: seconds.map((duration, index) => ({ index, type: "normal" as const, duration_seconds: duration, weight_kg: weight })),
+    });
+
+    it("recognises a longer hold as an achievement with total hold time and a new all-time best", () => {
+      const report = generateWorkoutReport(workout(10, [hold([60, 45])]), [workout(9, [hold([45, 40])])]);
+      expect(report.exercises[0].supported).toBe(true);
+      expect(report.achievements[0]).toContain("longest hold 1:00 vs 0:45 (+33.3%)");
+      expect(report.achievements[0]).toContain("total hold time 1:45 vs 1:25");
+      expect(report.prs[0]).toContain("New PR: longest hold 1:00 (previous best 0:45");
+      expect(report.exercises[0].chart?.series.map((s) => [s.key, s.unit])).toEqual([["longest_hold", "s"], ["total_hold", "s"]]);
+    });
+
+    it("flags a shorter hold as lower, not a trend", () => {
+      const report = generateWorkoutReport(workout(10, [hold([40])]), [workout(9, [hold([60])])]);
+      expect(report.exercises[0].comparison?.direction).toBe("down");
+      expect(report.patterns[0]).toContain("Lower this session, not an established trend");
+    });
+
+    it("compares with the 3-month average", () => {
+      const history = [workout(9, [hold([50])]), workout(8, [hold([50])]), workout(7, [hold([50])])];
+      const report = generateWorkoutReport(workout(10, [hold([60])]), history);
+      expect(report.achievements[0]).toContain("+20% vs your 3-month average (0:50)");
+    });
+
+    it("describes a different added load as a load change, not a lower result", () => {
+      const report = generateWorkoutReport(workout(10, [hold([45], 10)]), [workout(9, [hold([60])])]);
+      expect(report.patterns[0]).toContain("held 0:45 with 10 kg vs 1:00 at bodyweight");
+      expect(report.patterns[0]).toContain("change in load");
+      expect(report.patterns[0]).not.toContain("Lower this session");
+      expect(report.achievements).toEqual([]);
+      expect(report.prs).toEqual([]);
+      expect(report.exercises[0].comparison).toMatchObject({ direction: "steady", noteworthy: false });
+    });
+
+    it("does not call a bodyweight hold a PR against weighted holds only", () => {
+      const report = generateWorkoutReport(workout(10, [hold([90])]), [workout(9, [hold([60], 10)])]);
+      expect(report.prs).toEqual([]);
+    });
+
+    it("feeds the debrief", () => {
+      const report = generateWorkoutReport(workout(10, [hold([60])]), [workout(9, [hold([45])])]);
+      const overall = createWorkoutDebrief(report);
+      expect(overall.assessment).toBe("progressing");
+      expect(overall.observations[0]).toContain("Plank: 🏆 New PR: longest hold 1:00");
+      expect(renderWorkoutReport(report)).toContain('"key":"longest_hold"');
+    });
+
+    it("does not mix holds with rep sets", () => {
+      const report = generateWorkoutReport(workout(10, [hold([60])]), [workout(9, [reps([20], [0], "plank", "Plank")])]);
+      expect(report.limitations.join(" ")).toContain("no comparable normal-set metrics");
+    });
   });
 
   it("says first time logging only when the exercise has no session in 90 days", () => {

@@ -3,7 +3,7 @@
 import React from "react";
 import { z } from "zod";
 import { readApiResponse } from "@/lib/api-response";
-import { isoWeekMonday } from "@/lib/exercise-series";
+import { formatDuration, isoWeekMonday } from "@/lib/exercise-series";
 
 // Mirrors CHART-CONTRACT.md (v1) and CHART-CONTRACT-v2.md exactly. Strict: unknown fields reject the whole block.
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -13,9 +13,9 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 });
 const point = z.object({ date: isoDate, value: z.number().finite().min(0) }).strict();
 const seriesSchema = (minPoints: number) => z.object({
-  key: z.enum(["volume", "max_weight", "total_reps"]),
+  key: z.enum(["volume", "max_weight", "total_reps", "longest_hold", "total_hold"]),
   label: z.string().min(1).max(40),
-  unit: z.enum(["kg", "lb", "reps"]),
+  unit: z.enum(["kg", "lb", "reps", "s"]),
   points: z.array(point).min(minPoints).max(60),
 }).strict();
 const chartFields = (minPoints: number) => ({
@@ -63,7 +63,7 @@ export function formatDate(date: string): string {
 }
 const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 export function formatValue(value: number, unit: Series["unit"]): string {
-  return `${numberFormat.format(value)} ${unit}`;
+  return unit === "s" ? formatDuration(value) : `${numberFormat.format(value)} ${unit}`;
 }
 
 // Geometry. The SVG is never scaled: y is in CSS px (fixed height) and x is a percentage of the
@@ -74,8 +74,8 @@ const RING = 13; // half-diagonal of its ink halo; the canvas-filled band betwee
 const INSET = RING + 2; // keeps every marker, halo included, inside the plot box
 const LINE_ONLY_ABOVE = 20; // points
 
-// "Total reps", not "Total reps (reps)".
-const seriesHeading = (s: Series) => s.unit === "reps" ? s.label : `${s.label} (${s.unit})`;
+// "Total reps", not "Total reps (reps)"; durations are written m:ss in the values.
+const seriesHeading = (s: Series) => s.unit === "reps" || s.unit === "s" ? s.label : `${s.label} (${s.unit})`;
 const diamond = (r: number) => `M0,${-r}L${r},0L0,${r}L${-r},0Z`;
 const pct = (n: number) => `${Number(n.toFixed(3))}%`;
 
@@ -160,7 +160,7 @@ function DataTable({ block, granularity = "session" }: { block: ChartBlock; gran
               <tr key={i}>
                 <td>{i + 1}</td>
                 <td>{formatDate((a.points[i] ?? b!.points[i]).date)}</td>
-                {block.series.map((s) => <td key={s.key}>{s.points[i] ? numberFormat.format(s.points[i].value) : "–"}</td>)}
+                {block.series.map((s) => <td key={s.key}>{s.points[i] ? (s.unit === "s" ? formatDuration(s.points[i].value) : numberFormat.format(s.points[i].value)) : "–"}</td>)}
               </tr>
             ))}
           </tbody>

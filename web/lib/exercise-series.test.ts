@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildRangeChart, hevyWindow, isRealDate, isoWeekMonday, rangeStart, sessionsFromHistory, weeklyBest, type Session,
+  buildRangeChart, hevyWindow, isRealDate, isoWeekMonday, formatDuration, rangeStart, sessionsFromHistory, weeklyBest, type Session,
 } from "./exercise-series";
 
 const set = (workout: string, start: string, type: string, weight: number | null, reps: number | null, template = "BENCH") => ({
@@ -8,7 +8,11 @@ const set = (workout: string, start: string, type: string, weight: number | null
   set_type: type, weight_kg: weight, reps, distance_meters: null, duration_seconds: null, rpe: null, custom_metric: null,
 });
 const session = (date: string, volume: number, maxWeight: number, kind: Session["kind"] = "strength", totalReps = 10): Session =>
-  ({ date, start: `${date}T10:00:00Z`, kind, volume, maxWeight, totalReps });
+  ({ date, start: `${date}T10:00:00Z`, kind, volume, maxWeight, totalReps, longestHold: 0, totalHold: 0, holdLoad: 0 });
+const holdSession = (date: string, longestHold: number, totalHold: number): Session =>
+  ({ ...session(date, 0, 0, "hold", 0), longestHold, totalHold });
+const timed = (workout: string, start: string, weight: number | null, seconds: number) =>
+  ({ ...set(workout, start, "normal", weight, null), duration_seconds: seconds });
 
 describe("range math", () => {
   it("subtracts calendar months and clamps the day", () => {
@@ -53,14 +57,46 @@ describe("sessionsFromHistory", () => {
     ];
     const sessions = sessionsFromHistory(entries, "BENCH", "2026-08-18", "2026-11-18");
     expect(sessions).toEqual([
-      { date: "2026-11-10", start: "2026-11-10T23:30:00-05:00", kind: "strength", volume: 275, maxWeight: 55, totalReps: 5 },
-      { date: "2026-11-18", start: "2026-11-18T07:00:00+02:00", kind: "strength", volume: 487.5, maxWeight: 62.5, totalReps: 8 },
+      { date: "2026-11-10", start: "2026-11-10T23:30:00-05:00", kind: "strength", volume: 275, maxWeight: 55, totalReps: 5, longestHold: 0, totalHold: 0, holdLoad: 0 },
+      { date: "2026-11-18", start: "2026-11-18T07:00:00+02:00", kind: "strength", volume: 487.5, maxWeight: 62.5, totalReps: 8, longestHold: 0, totalHold: 0, holdLoad: 0 },
     ]);
   });
   it("classifies bodyweight sessions", () => {
     const sessions = sessionsFromHistory([set("a", "2026-11-18T10:00:00Z", "normal", 0, 8), set("a", "2026-11-18T10:00:00Z", "normal", 0, 6)],
       "BENCH", "2026-08-18", "2026-11-18");
     expect(sessions[0]).toMatchObject({ kind: "bodyweight", totalReps: 14 });
+  });
+});
+
+describe("reps-only and hold sessions", () => {
+  const range = ["2026-08-18", "2026-11-18"] as const;
+  it("treats null-weight reps (Hevy reps-only exercises) as bodyweight", () => {
+    const sessions = sessionsFromHistory([set("a", "2026-11-18T10:00:00Z", "normal", null, 20), set("a", "2026-11-18T10:00:00Z", "normal", null, 15)],
+      "BENCH", ...range);
+    expect(sessions[0]).toMatchObject({ kind: "bodyweight", totalReps: 35 });
+  });
+  it("counts a missing weight as 0 kg inside a weighted exercise", () => {
+    const sessions = sessionsFromHistory([set("a", "2026-11-18T10:00:00Z", "normal", null, 8), set("a", "2026-11-18T10:00:00Z", "normal", 10, 6)],
+      "BENCH", ...range);
+    expect(sessions[0]).toMatchObject({ kind: "strength", volume: 60, maxWeight: 10 });
+  });
+  it("classifies timed sets as holds", () => {
+    const sessions = sessionsFromHistory([timed("a", "2026-11-18T10:00:00Z", null, 45), timed("a", "2026-11-18T10:00:00Z", 10, 60)],
+      "BENCH", ...range);
+    expect(sessions[0]).toMatchObject({ kind: "hold", longestHold: 60, totalHold: 105, holdLoad: 10 });
+  });
+  it("charts holds as longest hold with total hold time", () => {
+    const result = buildRangeChart({ end: "2026-11-18", templateId: "PLANK", title: "Plank", units: "kg", range: "3m",
+      sessions: [holdSession("2026-11-10", 45, 120), holdSession("2026-11-18", 60, 150)] });
+    expect(result?.chart.series).toEqual([
+      { key: "longest_hold", label: "Longest hold", unit: "s", points: [{ date: "2026-11-10", value: 45 }, { date: "2026-11-18", value: 60 }] },
+      { key: "total_hold", label: "Total hold time", unit: "s", points: [{ date: "2026-11-10", value: 120 }, { date: "2026-11-18", value: 150 }] },
+    ]);
+  });
+  it("formats durations as m:ss or h:mm:ss", () => {
+    expect(formatDuration(45)).toBe("0:45");
+    expect(formatDuration(65)).toBe("1:05");
+    expect(formatDuration(3725)).toBe("1:02:05");
   });
 });
 
