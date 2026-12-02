@@ -3,7 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoachingText } from "./coaching-text";
-import { RangeChartsView, ReportChart, cachedRange, clearRangeCache, embeddedRange, loadRange, parseChartBlock, type ChartV2 } from "./report-chart";
+import { RangeChartsView, ReportChart, barWidth, cachedRange, clearRangeCache, embeddedRange, loadRange, niceMax, pairSeries, parseChartBlock, type ChartV2 } from "./report-chart";
 
 const weighted = {
   v: 1, title: "Bench press", current_date: "2026-11-18",
@@ -20,16 +20,18 @@ describe("ReportChart", () => {
     expect(html.match(/<svg width="100%"/g)).toHaveLength(2);
     expect(html.match(/role="img"/g)).toHaveLength(2);
     expect(html).toContain("<title");
-    expect(html).toContain("Total volume over 3 sessions, from 1,380 kg on 21 Aug to 1,312.5 kg on 18 Nov");
+    expect(html).toContain("Total volume per session as bars from zero, over 3 sessions. Latest 1,312.5 kg on 18 Nov (highlighted). Highest 1,450.5 kg.");
     expect(html).toContain("Max weight over 3 sessions, from 60 kg on 21 Aug to 62.5 kg on 18 Nov");
     expect(html).toContain("<details");
     expect(html).toContain("Show data");
     expect(html).toContain("<td>1,450.5</td>");
     // y-axis min/max labels with units, first/last dates and the current value are HTML (never scaled svg text)
     expect(html).not.toContain("<text");
-    expect(html).toContain("<span>1,450.5 kg</span>");
-    expect(html).toContain("<span>1,312.5 kg</span>");
-    expect(html).toContain("<span>21 Aug</span><span>18 Nov</span>");
+    expect(html).toContain("<span>62.5 kg</span><span>60 kg</span>");
+    expect(html).toContain("<span>1,500 kg</span><span>0</span>");
+    // dates only once, under the bar strip
+    expect(html.match(/<span>21 Aug<\/span><span>18 Nov<\/span>/g)).toHaveLength(1);
+    expect(html).toMatch(/class="report-chart-current-label"[^>]*>62.5 kg</);
     expect(html).toMatch(/class="report-chart-current-label"[^>]*>1,312.5 kg</);
     // the svg is not a scaled viewBox
     expect(html).not.toContain("viewBox");
@@ -40,16 +42,16 @@ describe("ReportChart", () => {
 
   it("marks the current session by shape and size, not only color", () => {
     const html = renderToStaticMarkup(<ReportChart text={JSON.stringify(weighted)} />);
-    const charts = html.split("<svg width").slice(1);
-    for (const chart of charts) {
-      // past sessions: small hollow circles; current session: one larger diamond path
-      expect(chart.match(/<circle [^>]*class="report-chart-dot"/g)).toHaveLength(2);
-      expect(chart).toMatch(/r="3.5"/);
-      // marker ~2x the hollow points (half-diagonal 9 vs r 3.5) with a separate ink halo around it
-      expect(chart).toContain('<path d="M0,-9L9,0L0,9L-9,0Z" class="report-chart-marker">');
-      expect(chart).toContain('<path d="M0,-13L13,0L0,13L-13,0Z" class="report-chart-halo">');
-    }
-    expect(html.match(/<circle/g)).toHaveLength(4);
+    const [line] = html.split("<svg width").slice(1);
+    // past sessions: hollow circles; current session: one larger diamond path
+    expect(line.match(/<circle [^>]*class="report-chart-dot"/g)).toHaveLength(2);
+    expect(line).toMatch(/r="4.75"/);
+    // marker ~2x the hollow points (half-diagonal 10 vs r 4.75) with a separate ink halo around it
+    expect(line).toContain('<path d="M0,-10L10,0L0,10L-10,0Z" class="report-chart-marker">');
+    expect(line).toContain('<path d="M0,-14L14,0L0,14L-14,0Z" class="report-chart-halo">');
+    // only the line panel has markers; the totals are bars
+    expect(html.match(/<circle/g)).toHaveLength(2);
+    expect(html.match(/report-chart-marker/g)).toHaveLength(1);
   });
 
   it("keeps the exercise title out of the visible chart (the report heading shows it)", () => {
@@ -161,10 +163,12 @@ describe("v2 charts with range toggle", () => {
     expect(html).toContain("report-chart-current");
   });
 
-  it("colours volume differently from max weight (labels still name each series)", () => {
+  it("shows max weight as the line and volume as the bar strip below it (labels still name each series)", () => {
     const html = renderToStaticMarkup(<ReportChart text={v2Text} />);
-    expect(html).toContain('<figure class="report-chart-series report-chart-volume"><figcaption class="report-chart-label">Total volume (kg)</figcaption>');
-    expect(html).toContain('<figure class="report-chart-series report-chart-max_weight"><figcaption class="report-chart-label">Max weight (kg)</figcaption>');
+    const line = html.indexOf('<figure class="report-chart-series report-chart-max_weight"><figcaption class="report-chart-label">Max weight (kg)</figcaption>');
+    const bars = html.indexOf('<figure class="report-chart-series report-chart-bars report-chart-volume"><figcaption class="report-chart-label">Total volume (kg)</figcaption>');
+    expect(line).toBeGreaterThan(-1);
+    expect(bars).toBeGreaterThan(line);
   });
 
   it.each([
@@ -234,10 +238,11 @@ describe("v2 charts with range toggle", () => {
     const view = { range: "9m" as const, granularity: "week" as const, chart: { ...weekly.chart, v: 2 as const, title: "Bench press" } };
     const html = renderToStaticMarkup(<RangeChartsView title="Bench press" selected="9m" shown={view as never} status="idle" id="t" onSelect={() => {}} />);
     expect(html).toContain("Last 9 months · Best session per week");
-    expect(html).toContain("Total volume over 2 weeks (best session per week)");
+    expect(html).toContain("Max weight over 2 weeks (best session per week)");
+    expect(html).toContain("Total volume per week as bars from zero, over 2 weeks (best session per week).");
     expect(html).toContain("<th scope=\"col\">Week of</th>");
     // Weekly: the diamond marks the week containing current_date (2026-11-18 is in the week of Monday 16 Nov).
-    expect(html.match(/report-chart-marker/g)).toHaveLength(2);
+    expect(html.match(/report-chart-marker/g)).toHaveLength(1);
     expect(html).toContain("This workout&#x27;s week highlighted.");
     expect(html).toMatch(/report-chart-current-label"[^>]*>12 kg</);
   });
@@ -327,5 +332,119 @@ describe("older-data charts and series colours", () => {
     const css = readFileSync(`${process.cwd()}/app/globals.css`, "utf8");
     expect(css).toMatch(/\.report-chart-best_reps[^{]*\{ --series: rgb\(var\(--chart-2\)\); \}/);
     expect(css).toMatch(/\.report-chart-label::before \{[^}]*background: var\(--series\)/);
+  });
+});
+
+describe("option A: totals as a bar strip under the best line", () => {
+  const dates = (n: number) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 0, 5) + i * 6 * 864e5).toISOString().slice(0, 10));
+  const kinds = {
+    strength: { best: ["max_weight", "Max weight", "kg"], total: ["volume", "Total volume", "kg"], bestFirst: false, heading: "Total volume (kg)" },
+    bodyweight: { best: ["best_reps", "Max reps per set", "reps"], total: ["total_reps", "Total reps", "reps"], bestFirst: false, heading: "Total reps" },
+    hold: { best: ["longest_hold", "Longest hold", "s"], total: ["total_hold", "Total hold time", "s"], bestFirst: true, heading: "Total hold time" },
+  } as const;
+  const make = (kind: keyof typeof kinds, n = 6, v: 1 | 2 = 2) => {
+    const k = kinds[kind];
+    const ds = dates(n);
+    const series = (key: string, label: string, unit: string, f: (i: number) => number) => ({ key, label, unit, points: ds.map((date, i) => ({ date, value: f(i) })) });
+    const best = series(k.best[0], k.best[1], k.best[2], (i: number) => 40 + i * 2);
+    const total = series(k.total[0], k.total[1], k.total[2], (i: number) => 300 + i * 25);
+    return { v, ...(v === 2 ? { exercise_template_id: "EX_1" } : {}), title: "Exercise", current_date: ds.at(-1)!,
+      series: k.bestFirst ? [best, total] : [total, best] };
+  };
+  const barsOf = (html: string) => html.slice(html.indexOf("report-chart-bars"));
+  const rects = (html: string) => [...barsOf(html).matchAll(/<svg x="([\d.]+)%" y="0" overflow="visible"><rect x="([-\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="[\d.]+" class="([^"]+)"/g)]
+    .map((m) => ({ x: Number(m[1]), left: Number(m[2]), y: Number(m[3]), width: Number(m[4]), height: Number(m[5]), cls: m[6] }));
+  const dotXs = (html: string) => [...html.matchAll(/<circle cx="([\d.]+)%"/g)].map((m) => Number(m[1]));
+
+  it.each(Object.keys(kinds) as (keyof typeof kinds)[])("%s: bar panel from zero under the line, same x per session", (kind) => {
+    const html = renderToStaticMarkup(<ReportChart text={JSON.stringify(make(kind))} />);
+    expect(html).toContain(`<figcaption class="report-chart-label">${kinds[kind].heading}</figcaption>`);
+    expect(html.indexOf(`report-chart-${kinds[kind].best[0]}"`)).toBeLessThan(html.indexOf("report-chart-bars"));
+    const bars = rects(html);
+    expect(bars).toHaveLength(6);
+    // zero baseline: every bar ends on the baseline gridline at y=52
+    expect(barsOf(html)).toContain('<line x1="0" x2="100%" y1="52" y2="52" class="report-chart-grid">');
+    for (const bar of bars) expect(bar.y + bar.height).toBeCloseTo(52, 6);
+    // the y axis starts at 0 (m:ss for holds)
+    expect(barsOf(html)).toContain(kind === "hold" ? "<span>0:00</span>" : "<span>0</span>");
+    // each bar centred on its session's point (the latest point is the diamond at 100%)
+    expect(bars.map((b) => b.x)).toEqual([...dotXs(html), 100]);
+    for (const bar of bars) expect(bar.left).toBe(-bar.width / 2);
+    // latest bar emphasised and labelled; others muted
+    expect(bars.map((b) => b.cls)).toEqual([...Array(5).fill("report-chart-bar"), "report-chart-bar is-latest"]);
+    const latest = kind === "hold" ? "7:05" : kind === "bodyweight" ? "425 reps" : "425 kg";
+    expect(barsOf(html)).toMatch(new RegExp(`report-chart-current-label"[^>]*>${latest}<`));
+    // shared dates only under the bars
+    expect(html.match(/class="report-chart-xaxis"/g)).toHaveLength(1);
+    expect(html.indexOf("report-chart-xaxis")).toBeGreaterThan(html.indexOf("report-chart-bars"));
+    // Show data lists both series
+    expect(html).toContain(`<th scope="col">${kinds[kind].heading}</th>`);
+    expect(html.match(/<th scope="col">/g)).toHaveLength(4);
+  });
+
+  it("taller bars for larger totals, scaled to a rounded max", () => {
+    const bars = rects(renderToStaticMarkup(<ReportChart text={JSON.stringify(make("strength"))} />));
+    for (let i = 1; i < bars.length; i++) expect(bars[i].height).toBeGreaterThan(bars[i - 1].height);
+    // max 425 kg -> axis 450 kg; 425/450 of the 44px plot
+    expect(bars.at(-1)!.height).toBeCloseTo(44 * 425 / 450, 3);
+    expect(niceMax(1312, "kg")).toBe(1400);
+    expect(niceMax(62, "reps")).toBe(65);
+    expect(niceMax(845, "kg")).toBe(850);
+    expect(niceMax(9, "reps")).toBe(9);
+    expect(niceMax(425, "s")).toBe(450);
+    expect(niceMax(0, "kg")).toBe(1);
+  });
+
+  it("thin bars for a dense 1Y range, never below 3px and never overlapping at the narrowest plot", () => {
+    expect(barWidth(9)).toBe(14);
+    expect(barWidth(2)).toBe(14);
+    for (let n = 2; n <= 60; n++) {
+      const w = barWidth(n);
+      expect(w).toBeGreaterThanOrEqual(3);
+      expect(w).toBeLessThanOrEqual(14);
+      if (n > 1) expect(w).toBeLessThan(220 / (n - 1)); // a gap remains between neighbours
+    }
+    const html = renderToStaticMarkup(<ReportChart text={JSON.stringify(make("strength", 53))} />);
+    const bars = rects(html);
+    expect(bars).toHaveLength(53);
+    expect(new Set(bars.map((b) => b.width))).toEqual(new Set([barWidth(53)]));
+    expect(barWidth(53)).toBe(3);
+  });
+
+  it("v1 payloads and old single-series payloads still render", () => {
+    const v1 = renderToStaticMarkup(<ReportChart text={JSON.stringify(make("strength", 4, 1))} />);
+    expect(v1).toContain("report-chart-bars");
+    expect(v1).not.toContain("Chart unavailable");
+    const single = { v: 1, title: "Plank", current_date: "2026-11-18", series: [{ key: "total_hold", label: "Total hold time", unit: "s", points: [{ date: "2026-11-10", value: 45 }, { date: "2026-11-18", value: 65 }] }] };
+    const html = renderToStaticMarkup(<ReportChart text={JSON.stringify(single)} />);
+    expect(html).not.toContain("report-chart-bars");
+    expect(html).toContain("report-chart-line");
+  });
+
+  it("pairs by key, not order, and leaves unexpected pairs as two lines", () => {
+    const s = (key: string) => ({ key, label: key, unit: "kg", points: [] }) as never;
+    expect(pairSeries([s("volume"), s("max_weight")])?.best).toEqual(s("max_weight"));
+    expect(pairSeries([s("longest_hold"), s("total_hold")])?.total).toEqual(s("total_hold"));
+    expect(pairSeries([s("volume"), s("total_reps")])).toBeNull();
+    expect(pairSeries([s("max_weight")])).toBeNull();
+  });
+
+  it("aligns bars by date when the two series cover different sessions", () => {
+    const block = make("strength", 4, 1);
+    block.series[0].points = block.series[0].points.slice(1); // totals miss the first session
+    const html = renderToStaticMarkup(<ReportChart text={JSON.stringify(block)} />);
+    const xs = dotXs(html);
+    expect(rects(html).map((b) => b.x)).toEqual([...xs.slice(1), 100]);
+  });
+
+  it("bar colour is the secondary series token, line the primary, and forced colours paint bars", () => {
+    const css = readFileSync(`${process.cwd()}/app/globals.css`, "utf8");
+    expect(css).toContain(".report-chart-pair > .report-chart-series { --series: rgb(var(--chart-1)); }");
+    expect(css).toMatch(/\.report-chart-pair > \.report-chart-bars \{ --series: rgb\(var\(--chart-2\)\);/);
+    expect(css).toContain(".report-chart-bar.is-latest { opacity: 1; }");
+    expect(css).toMatch(/forced-colors: active\)[^\n]*\.report-chart-bar \{ fill: CanvasText; \}/);
+    expect(css).toMatch(/\.report-chart-line \{[^}]*stroke-width: 2\.6;[^}]*stroke-linejoin: round/);
+    expect(css).toMatch(/\.report-chart-dot \{[^}]*stroke-width: 2\.2;/);
+    expect(css).toMatch(/\.report-chart-halo \{[^}]*stroke-width: 2\.3;/);
   });
 });

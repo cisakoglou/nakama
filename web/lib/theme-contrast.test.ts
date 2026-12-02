@@ -81,6 +81,13 @@ describe("light focus indicator", () => {
   });
 });
 
+// Report charts (option A): the latest totals bar is drawn at full strength in --chart-2, the line in --chart-1.
+describe.each(Object.entries(themes))("%s theme chart bars", (_name, theme) => {
+  it.each(["canvas", "surface"])("emphasised bar (chart-2) on %s ≥ 3:1", (bg) => {
+    expect(contrast(color(theme, "chart-2"), color(theme, bg))).toBeGreaterThanOrEqual(UI);
+  });
+});
+
 describe("theme tokens", () => {
   it("repeats the light block for the device preference", () => {
     expect(block("  :root:not([data-theme=dark])")).toEqual(themes.light);
