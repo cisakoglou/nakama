@@ -512,10 +512,17 @@ button.bg-brand:enabled:hover { background: rgb(var(--brand-hover)); transform: 
 .report-chart-volume, .report-chart-best_reps, .report-chart-total_hold { --series: rgb(var(--chart-2)); }
 /* Swatch in the caption doubles as the legend: it always matches the plotted line. */
 .report-chart-label::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--series); }
-.report-chart-line { stroke: var(--series); stroke-width: 2; stroke-linecap: round; }
-.report-chart-dot { fill: rgb(var(--canvas)); stroke: var(--series); stroke-width: 1.5; }
-.report-chart-halo { fill: rgb(var(--canvas)); stroke: rgb(var(--ink)); stroke-width: 1.5; }
+.report-chart-line { stroke: var(--series); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.report-chart-dot { fill: rgb(var(--canvas)); stroke: var(--series); stroke-width: 2.2; }
+.report-chart-halo { fill: rgb(var(--canvas)); stroke: rgb(var(--ink)); stroke-width: 2.3; stroke-linejoin: round; }
 .report-chart-marker { fill: var(--series); }
+/* Option A pairs: the best-per-session line is the primary series, session totals a bar strip in the secondary
+   colour under it (same x per session, zero baseline). The latest bar is full strength and labelled. */
+.report-chart-pair > .report-chart-series { --series: rgb(var(--chart-1)); }
+.report-chart-pair > .report-chart-bars { --series: rgb(var(--chart-2)); margin-top: 4px; }
+.report-chart-bars .report-chart-label::before { border-radius: 2px; }
+.report-chart-bar { fill: var(--series); opacity: .5; }
+.report-chart-bar.is-latest { opacity: 1; }
 .report-chart-data { margin-top: 6px; font-size: 12px; color: rgb(var(--ink-muted)); }
 .report-chart-data > summary { text-decoration: underline dotted; text-underline-offset: 3px; width: fit-content; min-height: 32px; display: inline-flex; align-items: center; }
 .report-chart-data .table-scroll { margin: 6px 0 0; }
@@ -523,7 +530,7 @@ button.bg-brand:enabled:hover { background: rgb(var(--brand-hover)); transform: 
 .coaching-text .report-chart-data table { font-size: 12px; }
 .coaching-text .report-chart-data th, .coaching-text .report-chart-data td { padding: 6px 10px; }
 .report-chart-unavailable { color: rgb(var(--ink-muted)); font-size: 12px; font-style: italic; }
-@media (forced-colors: active) { .report-chart-line, .report-chart-dot { stroke: CanvasText; } .report-chart-marker { fill: CanvasText; } .report-chart-halo { stroke: CanvasText; } }
+@media (forced-colors: active) { .report-chart-line, .report-chart-dot { stroke: CanvasText; } .report-chart-marker, .report-chart-bar { fill: CanvasText; } .report-chart-halo { stroke: CanvasText; } }
 /* Range toggle (v2 charts) */
 .report-chart-ranges { display: flex; gap: 4px; padding: 3px; border: 1px solid rgb(var(--line)); border-radius: 12px; width: fit-content; max-width: 100%; }
 .report-chart-ranges > button { min-width: 52px; min-height: 44px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 600; color: rgb(var(--ink-muted)); background: transparent; }
