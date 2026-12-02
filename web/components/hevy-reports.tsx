@@ -35,7 +35,7 @@ export function HevyReportsView({ state, unavailable, unconfirmed = false, busy,
   onRetry: () => void;
 }) {
   const summary = state ? describeReportsStatus(state, now) : null;
-  const dot = summary?.tone === "working" ? "bg-green-600" : summary?.tone === "waiting" ? "bg-amber-500" : "bg-ink-muted";
+  const dot = summary?.tone === "working" ? "bg-success" : summary?.tone === "waiting" ? "bg-warning" : "bg-ink-muted";
   return (
     <section aria-labelledby="hevy-reports-heading" className="mt-6 rounded-2xl border border-line p-5">
       <h2 id="hevy-reports-heading" className="text-lg font-semibold">Post-workout reports</h2>
@@ -61,7 +61,7 @@ export function HevyReportsView({ state, unavailable, unconfirmed = false, busy,
             <button
               type="button" role="switch" aria-checked={state.enabled} aria-labelledby="hevy-reports-label"
               disabled={busy || unconfirmed} onClick={() => onToggle(!state.enabled)}
-              className={`relative inline-flex h-11 w-16 shrink-0 items-center rounded-full border border-line px-1 focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-50 ${state.enabled ? "bg-brand" : "bg-canvas"}`}
+              className={`relative inline-flex h-11 w-16 shrink-0 items-center rounded-full border border-line px-1 focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50 ${state.enabled ? "bg-brand" : "bg-canvas"}`}
             >
               <span aria-hidden="true" className={`h-8 w-8 rounded-full bg-surface shadow transition-transform ${state.enabled ? "translate-x-6" : ""}`} />
               <span className="sr-only">{state.enabled ? "On" : "Off"}</span>
@@ -76,7 +76,7 @@ export function HevyReportsView({ state, unavailable, unconfirmed = false, busy,
               {lastReportLine(state.last_report, now)}
               {state.last_report.status === "delivered" && state.last_report.conversation_id && (
                 <> <a href={`/?chat=${state.last_report.conversation_id}`}
-                  className="inline-flex min-h-11 items-center font-medium text-brand underline underline-offset-4">Open the report</a></>
+                  className="inline-flex min-h-11 items-center font-medium text-brand-text underline underline-offset-4">Open the report</a></>
               )}
             </p>
           )}
@@ -90,7 +90,7 @@ export function HevyReportsView({ state, unavailable, unconfirmed = false, busy,
         </div>
       )}
       <p aria-live="polite" className="empty:hidden">
-        {error && <span role="alert" className="mt-3 block text-sm text-red-700">{error}</span>}
+        {error && <span role="alert" className="mt-3 block text-sm text-error">{error}</span>}
       </p>
       <p className="mt-4 text-xs leading-5 text-ink-muted">
         Only workouts saved after you connect are reported. You can turn reports off or on at any time.

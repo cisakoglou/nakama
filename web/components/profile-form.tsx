@@ -43,7 +43,7 @@ export function ProfileForm({ profile, onSaved, onCancel }: {
     }
   }
 
-  const inputClass = "mt-2 w-full rounded-xl border border-line bg-canvas px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-brand/40";
+  const inputClass = "mt-2 w-full rounded-xl border border-line bg-canvas px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus";
 
   return (
     <form onSubmit={save} className="mt-4">
@@ -95,7 +95,7 @@ export function ProfileForm({ profile, onSaved, onCancel }: {
         >{busy ? "Saving..." : "Save preferences"}</button>
         {onCancel && <button type="button" onClick={onCancel} className="block min-h-11 text-sm underline underline-offset-4">Cancel</button>}
       </fieldset>
-      {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-error">{error}</p>}
     </form>
   );
 }

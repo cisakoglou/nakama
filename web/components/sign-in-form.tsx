@@ -47,7 +47,7 @@ export function SignInForm({ message, onRefresh }: { message?: string; onRefresh
     }
   }
 
-  const inputClass = "mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-brand/40";
+  const inputClass = "mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus";
   const buttonClass = "mt-4 w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
@@ -91,12 +91,12 @@ export function SignInForm({ message, onRefresh }: { message?: string; onRefresh
           </button>
         </form>
       )}
-      {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-error">{error}</p>}
       <p className="mt-6 text-xs leading-5 text-ink-muted">
         After signing in, connect Hevy by approving access on Hevy&apos;s website. Nakama does not ask for your Hevy password.
       </p>
       <a href="/features"
-        className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline underline-offset-4 hover:text-brand-hover"
+        className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-brand-text underline underline-offset-4 hover:text-brand-text-hover"
       >See what Nakama can do</a>
     </>
   );

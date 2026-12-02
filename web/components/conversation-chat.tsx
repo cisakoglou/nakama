@@ -170,7 +170,7 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
           The previous response was interrupted. Check Hevy before repeating a change; actions are not automatically retried.
         </p>}
         {recovered && <p className="text-xs text-ink-muted">Restored conversation text. Previous tool results and approvals are not restored or replayed.</p>}
-        {(error || draft.error || draft.storageError) && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        {(error || draft.error || draft.storageError) && <div role="alert" className="rounded-xl border border-error-line bg-error-soft p-4 text-sm text-on-error-soft">
           <p>{error?.message ?? draft.error ?? draft.storageError}</p>
           {error && <button disabled={busy || navigating} onClick={onReopen} className="mt-2 mr-4 min-h-11 underline">Reload saved chat</button>}
           {(draft.error || draft.recoveryBlocked) && <button disabled={busy || navigating || draft.saving}
@@ -193,7 +193,7 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
             }}
             rows={2} maxLength={8000} disabled={busy || navigating || locked || !draft.ready || messages.length >= 39}
             placeholder="What’s your next move?"
-            className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-50"
+            className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50"
           />
           <button type="submit" disabled={busy || navigating || locked || !draft.ready || !draft.input.trim() || messages.length >= 39}
             className="min-h-12 rounded-xl bg-brand px-4 text-sm font-semibold disabled:opacity-50" aria-label="Send message">↑</button>

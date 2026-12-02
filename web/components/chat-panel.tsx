@@ -305,7 +305,7 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
           dismissRowMenu();
           setShowHistory((value) => !value);
         }} aria-expanded={showHistory} aria-controls="chat-history" className="chat-history-toggle min-h-11">
-          Chats{newReports.size > 0 && <span className="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-xs font-semibold text-canvas no-underline">
+          Chats{newReports.size > 0 && <span className="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-xs font-semibold text-on-brand no-underline">
             {newReports.size}<span className="sr-only"> new workout {newReports.size === 1 ? "report" : "reports"}</span></span>}
           <ChatIcon name="chevron" />
         </button>
@@ -349,7 +349,7 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
           </div>
         </nav>}
       </header>
-      {(error || accountError || storageError) && <p role="alert" className="shrink-0 bg-red-50 p-4 text-sm text-red-700">{error ?? accountError ?? storageError}</p>}
+      {(error || accountError || storageError) && <p role="alert" className="shrink-0 bg-error-soft p-4 text-sm text-on-error-soft">{error ?? accountError ?? storageError}</p>}
       {latestReport && !showHistory && <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-brand-soft px-4 py-2 text-sm">
         <span className="min-w-0 flex-1 truncate">New workout report: {latestReport.title.replace(/^Workout report:\s*/, "")}</span>
         <button disabled={disabled} onClick={() => { void run(() => open(latestReport.id)); }}

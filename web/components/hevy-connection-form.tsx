@@ -64,7 +64,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
             ? replacing ? "Replace your Hevy key" : "Hevy connected"
             : "Connect your Hevy account"}
         </h2>
-        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand">
+        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-on-brand-soft">
           {connection.connected ? "Connected" : "One-time setup"}
         </span>
       </div>}
@@ -84,7 +84,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
           </p>
           <ol className="mt-5 space-y-6">
             <li className="flex gap-3">
-              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">1</span>
+              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-on-brand-soft">1</span>
               <div className="min-w-0 flex-1">
                 <h3 className="font-medium">Open Hevy in your browser</h3>
                 <p className="mt-1 text-sm leading-6 text-ink-muted">
@@ -93,7 +93,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
                 </p>
                 <a
                   href="https://hevy.com/settings?developer" target="_blank" rel="noopener noreferrer"
-                  className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand px-4 py-2 text-sm font-semibold text-brand hover:bg-brand-soft focus:outline-none focus:ring-2 focus:ring-brand/40"
+                  className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-text px-4 py-2 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-focus"
                 >
                   Open Hevy website
                   <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
@@ -104,7 +104,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
               </div>
             </li>
             <li className="flex gap-3">
-              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">2</span>
+              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-on-brand-soft">2</span>
               <div className="min-w-0 flex-1">
                 <h3 className="font-medium">Copy your API key</h3>
                 <p className="mt-1 text-sm leading-6 text-ink-muted">
@@ -114,7 +114,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
                 <figure className="mt-3 rounded-xl border border-line bg-canvas p-3">
                   <div aria-hidden="true" className="rounded-lg border border-line bg-surface px-3 py-2">
                     <span className="text-xs font-medium text-ink-muted">API key</span>
-                    <span className="mt-1 block select-none font-mono text-sm text-brand">********</span>
+                    <span className="mt-1 block select-none font-mono text-sm text-brand-text">********</span>
                   </div>
                   <figcaption className="mt-2 text-xs leading-5 text-ink-muted">
                     Illustration only. Copy your real key from Hevy.
@@ -123,7 +123,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
               </div>
             </li>
             <li className="flex gap-3">
-              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">3</span>
+              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-on-brand-soft">3</span>
               <div className="min-w-0 flex-1">
                 <h3 className="font-medium">Paste and connect</h3>
                 <p id="hevy-key-help" className="mt-1 text-sm leading-6 text-ink-muted">
@@ -139,7 +139,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
                     aria-describedby="hevy-setup-help hevy-key-help"
                     value={apiKey} onChange={(event) => setApiKey(event.target.value)}
                     maxLength={512} required disabled={busy}
-                    className="mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-brand/40"
+                    className="mt-2 w-full rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus"
                   />
                   <button
                     type="submit" disabled={busy || !apiKey.trim()}
@@ -169,7 +169,7 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
           </button>
         </div>
       )}
-      {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-error">{error}</p>}
       <details open={showSetup && !embedded} className="mt-4">
         <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Privacy and control</summary>
         <p className="text-sm leading-6 text-ink-muted">
@@ -192,8 +192,8 @@ export function LegacyKeyConnection({ connection, onChanged, embedded = false }:
 }
 
 const card = "mt-6 rounded-2xl border border-line p-5";
-const primaryButton = "min-h-11 w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-50";
-const linkButton = "min-h-11 text-sm underline underline-offset-4 focus:outline-none focus:ring-2 focus:ring-brand/40 disabled:opacity-50";
+const primaryButton = "min-h-11 w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50";
+const linkButton = "min-h-11 text-sm underline underline-offset-4 focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50";
 
 /** Result of coming back from Hevy. The query parameter is a hint; `connection` is the real, reloaded state. */
 export function OAuthReturnNotice({ result, connection, busy = false, onRetry }: {
@@ -204,7 +204,7 @@ export function OAuthReturnNotice({ result, connection, busy = false, onRetry }:
   if (result.kind === "connected") {
     const ok = connection.connected && connection.method === "oauth" && connection.state !== "reconnect_required";
     return (
-      <div ref={ref} tabIndex={-1} role="status" className="mt-4 rounded-xl border border-line bg-canvas p-4 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-brand/40">
+      <div ref={ref} tabIndex={-1} role="status" className="mt-4 rounded-xl border border-line bg-canvas p-4 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-focus">
         {ok
           ? "Hevy is connected. Your workouts can now be read."
           : "We could not confirm the Hevy connection yet. Check the state below and try again if needed."}
@@ -212,7 +212,7 @@ export function OAuthReturnNotice({ result, connection, busy = false, onRetry }:
     );
   }
   return (
-    <div ref={ref} tabIndex={-1} role="alert" className="mt-4 rounded-xl border border-line bg-canvas p-4 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-brand/40">
+    <div ref={ref} tabIndex={-1} role="alert" className="mt-4 rounded-xl border border-line bg-canvas p-4 text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-focus">
       <p>{oauthErrorMessage(result.code)}</p>
       {onRetry && canRetryOAuth(result.code) && (
         <button type="button" onClick={onRetry} disabled={busy} className={`${linkButton} mt-1`}>
@@ -239,7 +239,7 @@ export function HevyConnectView({ connection, busy, error, oauthReturn, onConnec
     <section aria-labelledby="hevy-heading" className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="hevy-heading" className="text-lg font-semibold">{oauth ? "Hevy connection" : "Connect your Hevy account"}</h2>
-        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand">
+        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-on-brand-soft">
           {oauth ? (reconnect ? "Reconnect required" : "Connected") : "One-time setup"}
         </span>
       </div>
@@ -289,7 +289,7 @@ export function HevyConnectView({ connection, busy, error, oauthReturn, onConnec
         </>
       )}
       <p aria-live="polite" className="empty:hidden">
-        {error && <span role="alert" className="mt-4 block text-sm text-red-700">{error}</span>}
+        {error && <span role="alert" className="mt-4 block text-sm text-error">{error}</span>}
       </p>
     </section>
   );
