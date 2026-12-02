@@ -8,7 +8,8 @@ const set = (workout: string, start: string, type: string, weight: number | null
   set_type: type, weight_kg: weight, reps, distance_meters: null, duration_seconds: null, rpe: null, custom_metric: null,
 });
 const session = (date: string, volume: number, maxWeight: number, kind: Session["kind"] = "strength", totalReps = 10): Session =>
-  ({ date, start: `${date}T10:00:00Z`, kind, volume, maxWeight, totalReps, longestHold: 0, totalHold: 0, holdLoad: 0 });
+  ({ date, start: `${date}T10:00:00Z`, kind, volume, maxWeight, totalReps, bestReps: 0, longestHold: 0, totalHold: 0, holdLoad: 0 });
+const bodySession = (date: string, totalReps: number, bestReps: number): Session => ({ ...session(date, 0, 0, "bodyweight", totalReps), bestReps });
 const holdSession = (date: string, longestHold: number, totalHold: number): Session =>
   ({ ...session(date, 0, 0, "hold", 0), longestHold, totalHold });
 const timed = (workout: string, start: string, weight: number | null, seconds: number) =>
@@ -57,14 +58,14 @@ describe("sessionsFromHistory", () => {
     ];
     const sessions = sessionsFromHistory(entries, "BENCH", "2026-08-18", "2026-11-18");
     expect(sessions).toEqual([
-      { date: "2026-11-10", start: "2026-11-10T23:30:00-05:00", kind: "strength", volume: 275, maxWeight: 55, totalReps: 5, longestHold: 0, totalHold: 0, holdLoad: 0 },
-      { date: "2026-11-18", start: "2026-11-18T07:00:00+02:00", kind: "strength", volume: 487.5, maxWeight: 62.5, totalReps: 8, longestHold: 0, totalHold: 0, holdLoad: 0 },
+      { date: "2026-11-10", start: "2026-11-10T23:30:00-05:00", kind: "strength", volume: 275, maxWeight: 55, totalReps: 5, bestReps: 0, longestHold: 0, totalHold: 0, holdLoad: 0 },
+      { date: "2026-11-18", start: "2026-11-18T07:00:00+02:00", kind: "strength", volume: 487.5, maxWeight: 62.5, totalReps: 8, bestReps: 0, longestHold: 0, totalHold: 0, holdLoad: 0 },
     ]);
   });
   it("classifies bodyweight sessions", () => {
     const sessions = sessionsFromHistory([set("a", "2026-11-18T10:00:00Z", "normal", 0, 8), set("a", "2026-11-18T10:00:00Z", "normal", 0, 6)],
       "BENCH", "2026-08-18", "2026-11-18");
-    expect(sessions[0]).toMatchObject({ kind: "bodyweight", totalReps: 14 });
+    expect(sessions[0]).toMatchObject({ kind: "bodyweight", totalReps: 14, bestReps: 8 });
   });
 });
 
@@ -140,8 +141,11 @@ describe("buildRangeChart", () => {
     expect(result.chart.series.map((s) => [s.unit, s.points[0].value])).toEqual([["lb", 220.5], ["lb", 132.3]]);
   });
   it("follows the latest session's kind and charts total reps for bodyweight", () => {
-    const result = buildRangeChart({ ...base, range: "3m", sessions: [session("2026-11-10", 500, 20), session("2026-11-18", 0, 0, "bodyweight", 30)] })!;
-    expect(result.chart.series).toEqual([{ key: "total_reps", label: "Total reps", unit: "reps", points: [{ date: "2026-11-18", value: 30 }] }]);
+    const result = buildRangeChart({ ...base, range: "3m", sessions: [session("2026-11-10", 500, 20), { ...session("2026-11-18", 0, 0, "bodyweight", 30), bestReps: 12 }] })!;
+    expect(result.chart.series).toEqual([
+      { key: "total_reps", label: "Total reps", unit: "reps", points: [{ date: "2026-11-18", value: 30 }] },
+      { key: "best_reps", label: "Max reps per set", unit: "reps", points: [{ date: "2026-11-18", value: 12 }] },
+    ]);
   });
   it("returns null without sessions", () => {
     expect(buildRangeChart({ ...base, range: "3m", sessions: [] })).toBeNull();

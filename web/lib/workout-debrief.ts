@@ -51,6 +51,6 @@ export function createWorkoutDebrief(report: WorkoutReport): WorkoutDebrief {
 
   return {
     assessment, takeaway: TAKEAWAYS[assessment], observations, question, narration: "facts",
-    coverage: `${compared.length} of ${report.exercises.length} exercise entries have comparable working-set results in the last 90 days. These are exercise-level comparisons, not a score for the whole workout.`,
+    coverage: `${compared.length} of ${report.exercises.length} exercise entries have comparable working-set results from earlier sessions. These are exercise-level comparisons, not a score for the whole workout.`,
   };
 }

@@ -289,3 +289,16 @@ describe("hold charts", () => {
     expect(html).toContain("<td>1:05</td>");
   });
 });
+
+describe("bodyweight rep charts", () => {
+  const body = (extra: object[]) => ({ v: 1, title: "Sit-up", current_date: "2026-11-18", series: [
+    { key: "total_reps", label: "Total reps", unit: "reps", points: [{ date: "2026-11-10", value: 40 }, { date: "2026-11-18", value: 58 }] }, ...extra] });
+  it("renders total reps with max reps per set, and still renders old payloads without it", () => {
+    const both = renderToStaticMarkup(<ReportChart text={JSON.stringify(body([{ key: "best_reps", label: "Max reps per set", unit: "reps", points: [{ date: "2026-11-10", value: 18 }, { date: "2026-11-18", value: 22 }] }]))} />);
+    expect(both.match(/role="img"/g)).toHaveLength(2);
+    expect(both).toContain('<figcaption class="report-chart-label">Max reps per set</figcaption>');
+    const old = renderToStaticMarkup(<ReportChart text={JSON.stringify(body([]))} />);
+    expect(old.match(/role="img"/g)).toHaveLength(1);
+    expect(old).not.toContain("chart unavailable");
+  });
+});

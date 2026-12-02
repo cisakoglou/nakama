@@ -13,7 +13,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 });
 const point = z.object({ date: isoDate, value: z.number().finite().min(0) }).strict();
 const seriesSchema = (minPoints: number) => z.object({
-  key: z.enum(["volume", "max_weight", "total_reps", "longest_hold", "total_hold"]),
+  key: z.enum(["volume", "max_weight", "total_reps", "best_reps", "longest_hold", "total_hold"]),
   label: z.string().min(1).max(40),
   unit: z.enum(["kg", "lb", "reps", "s"]),
   points: z.array(point).min(minPoints).max(60),

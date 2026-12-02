@@ -91,11 +91,11 @@ describe("overall workout debrief", () => {
     expect(overall.question).toContain("over these recent sessions");
   });
 
-  it("acknowledges recorded PRs without pretending there is recent comparison coverage", () => {
+  it("acknowledges recorded PRs and compares with the last session ever when nothing is recent", () => {
     const old = { ...workout(1, [named("Press", 40)]), start_time: "2025-01-01T10:00:00Z", end_time: "2025-01-01T11:00:00Z" };
     const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Press", 50)]), [old]));
     expect(overall.assessment).toBe("progressing");
-    expect(overall.coverage).toContain("0 of 1");
+    expect(overall.coverage).toContain("1 of 1");
     expect(overall.observations[0]).toContain("New PR");
     expect(overall.question).toContain("new recorded best");
   });
@@ -305,7 +305,8 @@ describe("workout report comparisons", () => {
     const report = generateWorkoutReport(workout(10, [strength([10, 10])]), [workout(9, [strength([8, 8], 50, "different")])]);
     expect(report.achievements).toEqual([]);
     expect(report.patterns).toEqual([]);
-    expect(report.limitations.join(" ")).toContain("First time logging this exercise in the last 90 days");
+    expect(report.limitations.join(" ")).toContain("First time logging this exercise.");
+    expect(report.limitations.join(" ")).not.toContain("90 days");
   });
 
   it("does not infer gains from a different exercise", () => {
@@ -361,8 +362,9 @@ describe("workout report comparisons", () => {
     expect(report.achievements[0]).toContain("estimated 1RM 66.7 kg vs 65 kg");
     expect(report.patterns.join(" ")).not.toContain("across 4");
     const oldOnly = generateWorkoutReport(current, [old]);
-    expect(oldOnly.achievements).toEqual([]);
-    expect(oldOnly.limitations.join(" ")).toContain("First time logging");
+    expect(oldOnly.achievements[0]).toContain("in your last session of this exercise, on 1 Jan (10 months ago)");
+    expect(oldOnly.limitations.join(" ")).not.toContain("First time logging");
+    expect(oldOnly.patterns.join(" ")).not.toContain("3-month average");
   });
 
   it("does not match repeated exercise entries", () => {
@@ -516,7 +518,7 @@ const chartSchema = z.object({
   title: z.string().min(1).max(80),
   current_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   series: z.array(z.object({
-    key: z.enum(["volume", "max_weight", "total_reps"]),
+    key: z.enum(["volume", "max_weight", "total_reps", "best_reps", "longest_hold", "total_hold"]),
     label: z.string().min(1).max(40),
     unit: z.enum(["kg", "lb", "reps"]),
     points: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), value: z.number().finite().min(0) }).strict()).min(2).max(60),
@@ -560,16 +562,18 @@ describe("chart blocks", () => {
   it("charts total reps for bodyweight exercises", () => {
     const report = generateWorkoutReport(workout(10, [bench(0, [12, 10])]), [workout(9, [bench(0, [10, 10, 8])])]);
     const [chart] = chartsIn(renderWorkoutReport(report));
-    expect(chart.series).toHaveLength(1);
+    expect(chart.series.map((s) => s.key)).toEqual(["total_reps", "best_reps"]);
     expect(chart.series[0]).toMatchObject({ key: "total_reps", unit: "reps" });
     expect(chart.series[0].points.map((p) => p.value)).toEqual([28, 22]);
+    expect(chart.series[1]).toMatchObject({ key: "best_reps", label: "Max reps per set", unit: "reps" });
+    expect(chart.series[1].points.map((p) => p.value)).toEqual([10, 12]);
   });
 
   it("does not chart cardio, a first-time exercise, or repeated entries", () => {
     expect(renderWorkoutReport(generateWorkoutReport(workout(10, [cardio(1500)]), [workout(9, [cardio(1650)])]))).not.toContain("nakama-chart");
     const first = renderWorkoutReport(generateWorkoutReport(workout(10, [bench(60)]), [workout(9, [bench(50, [5], "other")])]));
     expect(first).not.toContain("nakama-chart");
-    expect(first).toContain("First time logging this exercise in the last 90 days.");
+    expect(first).toContain("First time logging this exercise.");
     expect(renderWorkoutReport(generateWorkoutReport(workout(10, [bench(60), bench(60)]), [workout(9, [bench(50)])]))).not.toContain("nakama-chart");
   });
 
@@ -662,12 +666,14 @@ describe("all-time PRs", () => {
     expect(lines[1]).toBe("🏆 New PR: heaviest weight 95 kg (previous best 90 kg, 5 Jan 2025)");
   });
 
-  it("only uses old history for PRs, not for comparisons or charts", () => {
+  it("uses old history for PRs and a last-session comparison, but not for averages or charts", () => {
     const past = [old("ancient", "2025-01-05", sets([[60, 5]]))];
     const rendered = renderWorkoutReport(generateWorkoutReport(workout(10, [sets([[95, 5]])]), past));
     expect(rendered).toContain("🏆 New PR");
-    expect(rendered).toContain("First time logging this exercise in the last 90 days.");
+    expect(rendered).toContain("in your last session of this exercise, on 5 Jan 2025 (");
+    expect(rendered).not.toContain("First time logging");
     expect(rendered).not.toContain("nakama-chart");
+    expect(rendered).not.toContain("Not enough history");
   });
 
   it("flags a bodyweight most-reps-in-a-set PR", () => {
@@ -684,6 +690,66 @@ describe("all-time PRs", () => {
   it("converts PR values to lb and puts the PR lines first under the exercise heading", () => {
     const report = generateWorkoutReport(workout(10, [sets([[70, 5]])]), [old("a", "2026-04-02", sets([[60, 5]]))], "lb");
     expect(plain(report.prs[1])).toBe("🏆 New PR: heaviest weight 154.3 lb (previous best 132.3 lb, 2 Apr)");
-    expect(renderWorkoutReport(report)).toMatch(/### Bench press\n\n- 🏆 New PR: estimated 1RM/);
+    expect(renderWorkoutReport(report)).toMatch(/### Bench press\n\n- Top set 154\.3 lb × 5 · [^\n]*\n- 🏆 New PR: estimated 1RM/);
+  });
+});
+
+describe("session stats and last-session-ever comparison", () => {
+  const plank = (seconds: number[]): Exercise => ({
+    title: "Plank", exercise_template_id: "plank",
+    sets: seconds.map((duration, index) => ({ index, type: "normal" as const, duration_seconds: duration })),
+  });
+  const dated = (date: string, exercises: Exercise[], id: string): HevyWorkout => ({
+    id, title: "Core", start_time: `${date}T10:00:00Z`, end_time: `${date}T10:30:00Z`, exercises,
+  });
+  const current = (exercises: Exercise[]) => dated("2026-11-13", exercises, "now");
+
+  it("states the plank's own stats, the PR and the comparison with the last session 4 months ago", () => {
+    const report = generateWorkoutReport(current([plank([120, 90])]), [dated("2026-07-13", [plank([96])], "old")]);
+    const lines = report.exercises[0].lines;
+    expect(lines[0]).toBe("Longest hold 2:00 · total hold time 3:30 over 2 sets");
+    expect(report.exercises[0].stats).toBe(lines[0]);
+    expect(lines.join("\n")).toContain("🏆 New PR: longest hold 2:00 (previous best 1:36, 13 Jul)");
+    expect(lines.join("\n")).toContain("longest hold 2:00 vs 1:36 (+25%)");
+    expect(lines.join("\n")).toContain("in your last session of this exercise, on 13 Jul (4 months ago)");
+    expect(lines.join("\n")).not.toContain("First time");
+    const rendered = renderWorkoutReport(report);
+    expect(rendered).toContain("### Plank\n\n- Longest hold 2:00");
+  });
+
+  it("only says first time for an exercise never logged before", () => {
+    const report = generateWorkoutReport(current([plank([60])]), []);
+    expect(report.exercises[0].lines).toEqual(["Longest hold 1:00 · total hold time 1:00 over 1 set", "First time logging this exercise."]);
+  });
+
+  it("states stats for bodyweight, strength (kg and lb) and pace", () => {
+    const body: Exercise = { title: "Sit-up", exercise_template_id: "situp", sets: [22, 20, 16].map((reps, index) => ({ index, type: "normal" as const, reps })) };
+    const lift = (): Exercise => ({ title: "Bench", exercise_template_id: "bench",
+      sets: [{ index: 0, type: "normal", weight_kg: 62.5, reps: 8 }, { index: 1, type: "normal", weight_kg: 62.5, reps: 8 }, { index: 2, type: "normal", weight_kg: 60, reps: 8 }] });
+    const run: Exercise = { title: "Run", exercise_template_id: "run", sets: [{ index: 0, type: "normal", distance_meters: 5000, duration_seconds: 1500 }] };
+    const stats = (exercise: Exercise, units?: "kg" | "lb") => generateWorkoutReport(current([exercise]), [], units).exercises[0].stats;
+    expect(stats(body)).toBe("Best set 22 reps · 58 total reps over 3 sets");
+    expect(stats(lift())).toBe("Top set 62.5 kg × 8 · estimated 1RM 79.2 kg · volume 1,480 kg over 3 sets");
+    expect(stats(lift(), "lb")).toBe("Top set 137.8 lb × 8 · estimated 1RM 174.5 lb · volume 3,262.8 lb over 3 sets");
+    expect(stats(run)).toBe("Distance 5 km · time 25:00 · 5:00 /km recorded pace over 1 set");
+  });
+
+  it("charts sit-ups with total reps and max reps per set", () => {
+    const body = (reps: number[]): Exercise => ({ title: "Sit-up", exercise_template_id: "situp", sets: reps.map((count, index) => ({ index, type: "normal" as const, reps: count })) });
+    const report = generateWorkoutReport(current([body([22, 20])]), [dated("2026-11-06", [body([18, 15])], "prev")]);
+    expect(report.exercises[0].chart?.series.map((s) => [s.key, s.label, s.points.map((p) => p.value)])).toEqual([
+      ["total_reps", "Total reps", [33, 42]], ["best_reps", "Max reps per set", [18, 22]],
+    ]);
+  });
+
+  it("charts from the last 365 days when nothing is recent, and not at all beyond that", () => {
+    const within = generateWorkoutReport(current([plank([120])]), [dated("2026-07-13", [plank([96])], "old")]);
+    expect(within.exercises[0].chart?.series[0].points).toEqual([{ date: "2026-07-13", value: 96 }, { date: "2026-11-13", value: 120 }]);
+    expect(within.exercises[0].comparison).toBeDefined();
+    const beyond = generateWorkoutReport(current([plank([120])]), [dated("2025-07-01", [plank([96])], "ancient")]);
+    expect(beyond.exercises[0].chart).toBeUndefined();
+    expect(renderWorkoutReport(beyond)).not.toContain("nakama-chart");
+    expect(beyond.exercises[0].lines[0]).toBe("Longest hold 2:00 · total hold time 2:00 over 1 set");
+    expect(beyond.exercises[0].lines.join("\n")).toContain("in your last session of this exercise, on 1 Jul 2025 (");
   });
 });
