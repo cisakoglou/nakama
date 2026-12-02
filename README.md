@@ -16,7 +16,7 @@ or update routines through conversation.
 [Track work](https://github.com/cisakoglou/nakama/issues)
 
 <p align="center">
-  <img src="img/screens/nakama-screens.png" alt="Four Nakama phone screens: a coaching chat about bench press progress and a workout report with a new personal record and a 3-month max-weight chart, each shown in the light and dark theme" width="880">
+  <img src="img/screens/nakama-screens.png" alt="Four Nakama phone screens: a coaching chat about bench press progress and a workout report with a new personal record, a 3-month max-weight chart and a total-volume bar strip, each shown in the light and dark theme" width="880">
 </p>
 <p align="center"><sub>Illustrative screens with sample data: coaching chat and post-workout report, in light and dark mode.</sub></p>
 
