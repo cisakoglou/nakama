@@ -95,7 +95,7 @@ export function ProfileForm({ profile, onSaved, onCancel }: {
         >{busy ? "Saving..." : "Save preferences"}</button>
         {onCancel && <button type="button" onClick={onCancel} className="block min-h-11 text-sm underline underline-offset-4">Cancel</button>}
       </fieldset>
-      {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-error">{error}</p>}
     </form>
   );
 }

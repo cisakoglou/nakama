@@ -71,10 +71,10 @@ export function CopyField({ label, value, hint }: { label: string; value: string
           className="min-w-0 flex-1 rounded-xl border border-line bg-canvas px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand/40"
         />
         <button type="button" onClick={copy}
-          className="min-h-11 shrink-0 rounded-xl border border-brand px-4 text-sm font-semibold text-brand hover:bg-brand-soft focus:outline-none focus:ring-2 focus:ring-brand/40"
+          className="min-h-11 shrink-0 rounded-xl border border-brand-text px-4 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-brand/40"
         >{message && !failed ? "Copied" : "Copy"}<span className="sr-only"> {label}</span></button>
       </div>
-      <p aria-live="polite" role="status" className={`mt-1 min-h-5 text-xs ${failed ? "text-red-700" : "text-ink-muted"}`}>{message}</p>
+      <p aria-live="polite" role="status" className={`mt-1 min-h-5 text-xs ${failed ? "text-error" : "text-ink-muted"}`}>{message}</p>
     </div>
   );
 }
@@ -82,7 +82,7 @@ export function CopyField({ label, value, hint }: { label: string; value: string
 function Step({ n, title, children }: { n: number; title: string; children?: ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">{n}</span>
+      <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-on-brand-soft">{n}</span>
       <div className="min-w-0 flex-1">
         <h3 className="font-medium">{title}</h3>
         {children}
@@ -104,13 +104,13 @@ export function WebhookSetupView({ status, created, busy, error, onGenerate, onT
 }) {
   const summary = status ? describeWebhookStatus(status) : null;
   const showSteps = !!status && (!status.configured || !!created);
-  const dot = summary?.state === "working" ? "bg-green-600" : summary?.state === "waiting" ? "bg-amber-500" : "bg-ink-muted";
+  const dot = summary?.state === "working" ? "bg-success" : summary?.state === "waiting" ? "bg-warning" : "bg-ink-muted";
 
   return (
     <section aria-labelledby="webhook-heading" className="mt-6 rounded-2xl border border-line p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="webhook-heading" className="text-lg font-semibold">Post-workout reports</h2>
-        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand">Hevy Pro webhook</span>
+        <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-on-brand-soft">Hevy Pro webhook</span>
       </div>
       <p className="mt-3 text-sm leading-6 text-ink-muted">
         When you save a new workout in Hevy, Nakama adds a report to your chats comparing it with your recent similar workouts.
@@ -155,7 +155,7 @@ export function WebhookSetupView({ status, created, busy, error, onGenerate, onT
             <Step n={2} title="Open Hevy developer settings">
               <p className={hint}>Sign in if asked, then find <strong className="text-ink">Webhooks</strong>. Keep this tab open.</p>
               <a href="https://hevy.com/settings?developer" target="_blank" rel="noopener noreferrer"
-                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand px-4 py-2 text-sm font-semibold text-brand hover:bg-brand-soft focus:outline-none focus:ring-2 focus:ring-brand/40">
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-text px-4 py-2 text-sm font-semibold text-brand-text hover:bg-brand-soft hover:text-on-brand-soft focus:outline-none focus:ring-2 focus:ring-brand/40">
                 Open Hevy website
                 <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
                   <path d="M11 3h6v6M17 3l-9 9M8 3H3v14h14v-5" />
@@ -204,7 +204,7 @@ export function WebhookSetupView({ status, created, busy, error, onGenerate, onT
           A new header replaces the old one right away. Paste it into Hevy again.
         </p>
       )}
-      {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-error">{error}</p>}
       <p className="mt-4 text-xs leading-5 text-ink-muted">
         Replacing or disconnecting your Hevy key turns reports off until you set them up again. To stop Hevy sending
         events entirely, also remove the webhook in Hevy.

@@ -108,7 +108,7 @@ export function ReportNotifications() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="report-notifications-heading" className="text-lg font-semibold">Notify me when a report is ready</h2>
         {(state === "on" || state === "off") && (
-          <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand">
+          <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-on-brand-soft">
             {state === "on" ? "On for this device" : "Off"}
           </span>
         )}
@@ -128,7 +128,7 @@ export function ReportNotifications() {
           className="mt-3 min-h-11 text-sm underline underline-offset-4 disabled:opacity-50"
         >{busy ? "Please wait..." : "Turn off notifications on this device"}</button>
       )}
-      {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-sm text-error">{error}</p>}
     </section>
   );
 }

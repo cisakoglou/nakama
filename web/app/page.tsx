@@ -11,6 +11,7 @@ import { WorkoutReportWebhook } from "@/components/workout-report-webhook";
 import { HevyReports } from "@/components/hevy-reports";
 import { ReportNotifications } from "@/components/report-notifications";
 import { ChatPanel } from "@/components/chat-panel";
+import { ThemeSettings } from "@/components/theme-settings";
 import { readApiResponse } from "@/lib/api-response";
 import { readOAuthReturn, withoutOAuthParams, type OAuthReturn } from "@/lib/hevy-connect-client";
 import { browserPushSubscription, releasePushSubscription } from "@/lib/push-client";
@@ -129,12 +130,12 @@ export default function Home() {
     <main className="account-shell flex min-h-dvh items-center justify-center px-5 py-10">
       <div className="w-full max-w-lg">
         <BrandLockup className="account-brand mx-auto mb-9" />
-        <section className="account-card rounded-3xl border border-line bg-surface p-6 shadow-[0_20px_60px_-25px_rgba(52,52,45,0.22)] sm:p-8">
+        <section className="account-card rounded-3xl border border-line bg-surface p-6 shadow-[0_20px_60px_-25px_var(--account-shadow)] sm:p-8">
           {screen.kind === "loading" && <>
-            <p className="eyebrow text-brand">Your Hevy training companion</p>
+            <p className="eyebrow text-brand-text">Your Hevy training companion</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-tight">Your training, put in perspective.</h1>
             <p className="mt-3 text-sm leading-6 text-ink-muted">Automatic workout reports and AI coaching based on your Hevy history.</p>
-            <Link href="/features" className="mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline underline-offset-4">Explore Nakama</Link>
+            <Link href="/features" className="mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-brand-text underline underline-offset-4">Explore Nakama</Link>
             <div className="mt-5 border-t border-line pt-4"><TrainingLoader label="Checking your sign-in" /></div>
           </>}
           {screen.kind === "sign-in" && <>
@@ -144,7 +145,7 @@ export default function Home() {
           {screen.kind === "error" && (
             <>
               <h1 className="text-2xl font-semibold">Unable to open Nakama</h1>
-              <p role="alert" className="mt-3 text-sm text-red-700">{screen.message}</p>
+              <p role="alert" className="mt-3 text-sm text-error">{screen.message}</p>
               <button onClick={reloadAccount} className="mt-5 rounded-xl bg-brand px-4 py-3 font-semibold">Try again</button>
             </>
           )}
@@ -194,11 +195,12 @@ export default function Home() {
                       <ReportNotifications />
                     </>
                   )}
+                  <ThemeSettings />
                 </>
               )}
             </>
           )}
-          {actionError && <p role="alert" className="mt-4 text-sm text-red-700">{actionError}</p>}
+          {actionError && <p role="alert" className="mt-4 text-sm text-error">{actionError}</p>}
           {(screen.kind === "account" || screen.kind === "denied") && (
             <button
               onClick={signOut} disabled={signingOut}
