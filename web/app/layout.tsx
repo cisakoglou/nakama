@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { InstallPromptCapture } from "@/components/install-app";
 import { ThemeController } from "@/components/theme-controller";
 import { LIGHT_QUERY, THEME_COLORS, THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -6,6 +7,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Nakama",
   description: "Your training companion, grounded in your workouts.",
+  // Home Screen web app on iOS. "default" keeps the status bar outside the page, so its text stays readable in both
+  // themes and nothing slides under it (black-translucent would force white text over the light theme).
+  appleWebApp: { capable: true, title: "Nakama", statusBarStyle: "default" },
+  // Next emits mobile-web-app-capable for `capable`; older iOS (before 16.4 read the manifest) needs the apple- name.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {
@@ -27,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <ThemeController />
+        <InstallPromptCapture />
         {children}
       </body>
     </html>

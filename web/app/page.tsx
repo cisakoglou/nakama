@@ -12,6 +12,7 @@ import { HevyReports } from "@/components/hevy-reports";
 import { ReportNotifications } from "@/components/report-notifications";
 import { ChatPanel } from "@/components/chat-panel";
 import { ThemeSettings } from "@/components/theme-settings";
+import { InstallAppSettings } from "@/components/install-app";
 import { readApiResponse } from "@/lib/api-response";
 import { readOAuthReturn, withoutOAuthParams, type OAuthReturn } from "@/lib/hevy-connect-client";
 import { browserPushSubscription, releasePushSubscription } from "@/lib/push-client";
@@ -196,6 +197,7 @@ export default function Home() {
                     </>
                   )}
                   <ThemeSettings />
+                  <InstallAppSettings />
                 </>
               )}
             </>
