@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireBetaUser } from "@/lib/auth";
 import { getAppOrigin } from "@/lib/app-origin";
-import { ConversationError, conversationStore } from "@/lib/conversations";
+import { ConversationError, conversationKindSchema, conversationStore } from "@/lib/conversations";
 
 export async function GET(request: NextRequest) {
   const access = await requireBetaUser(request);
@@ -11,8 +11,11 @@ export async function GET(request: NextRequest) {
   if (!page.success) return access.session.json({ error: "Choose a valid chat history page." }, 400);
   const query = z.string().trim().max(80).safeParse(request.nextUrl.searchParams.get("q") ?? "");
   if (!query.success) return access.session.json({ error: "Search chat names with 80 characters or fewer." }, 400);
+  // Absent means "all" so clients that predate the Reports list keep seeing every conversation.
+  const kind = conversationKindSchema.safeParse(request.nextUrl.searchParams.get("kind") ?? "all");
+  if (!kind.success) return access.session.json({ error: "Choose chats, reports or all conversations." }, 400);
   try {
-    return access.session.json(await conversationStore(access.session.client, access.user.id).list(page.data, query.data));
+    return access.session.json(await conversationStore(access.session.client, access.user.id).list(page.data, query.data, kind.data));
   } catch (error) {
     if (!(error instanceof ConversationError)) throw error;
     return access.session.json({ error: error.message }, error.status);
