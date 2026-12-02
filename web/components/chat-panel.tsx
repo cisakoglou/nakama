@@ -9,6 +9,7 @@ import { ChatHistoryRow } from "@/components/chat-history-row";
 import { useChatSearch } from "@/components/use-chat-search";
 import { TrainingLoader } from "@/components/training-loader";
 import { ConversationChat } from "@/components/conversation-chat";
+import { InstallBanner } from "@/components/install-app";
 import { readApiResponse } from "@/lib/api-response";
 import { chatRecovery } from "@/lib/chat-recovery";
 import {
@@ -383,6 +384,7 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
         </nav>}
       </header>
       {(error || accountError || storageError) && <p role="alert" className="shrink-0 bg-error-soft p-4 text-sm text-on-error-soft">{error ?? accountError ?? storageError}</p>}
+      {!showHistory && <InstallBanner />}
       {latestReport && !showHistory && <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-brand-soft px-4 py-2 text-sm">
         <span className="min-w-0 flex-1 truncate">New workout report: {latestReport.title.replace(/^Workout report:\s*/, "")}</span>
         <button disabled={disabled} onClick={() => { void run(() => open(latestReport.id)); }}

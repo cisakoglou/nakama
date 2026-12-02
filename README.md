@@ -654,11 +654,23 @@ keyboard-aware chat sizing, and accessible zoom are in place. Real-device
 keyboard, scrolling, tap-target, overflow, and rotation checks remain in
 [#12](https://github.com/cisakoglou/nakama/issues/12).
 
-For a home-screen shortcut, choose **Add to Home Screen** from the browser's
-share menu or main menu where available. Nakama ships a web app manifest
-(standalone display) and a minimal service worker used only for notifications;
-a full install-icon set and verified standalone launch are still tracked in
-[#2](https://github.com/cisakoglou/nakama/issues/2). Chat requires internet;
+### Install Nakama
+
+Nakama installs as an app (own window, no browser bar) from its web app
+manifest: 192/512 px icons plus maskable versions, standalone display
+([#2](https://github.com/cisakoglou/nakama/issues/2)).
+
+- **Android / desktop Chrome or Edge:** use **Install Nakama** in Settings (or
+  the one-time banner in the chat screen), or the browser menu's **Install
+  app**. It opens from the home screen or app list like a normal app.
+- **iPhone / iPad (Safari):** tap **Share**, then **Add to Home Screen**, and
+  open Nakama from that icon. Notifications on iPhone only work this way.
+
+**Already have Nakama on your Android home screen?** An icon added before this
+change is a browser shortcut (it opens with Chrome's address bar). Remove it
+(long-press, **Remove**), open Nakama in Chrome, and install it again.
+
+The service worker is used only for notifications. Chat requires internet;
 offline chat is not supported.
 
 ## Branding
@@ -671,7 +683,9 @@ uses dark espresso surfaces, warm ivory text, apricot accents, and sage details,
 with theme colors defined in `web/tailwind.config.ts` and `web/app/globals.css`.
 
 Browser and Apple home-screen icons live in `web/app/icon.png` and
-`web/app/apple-icon.png`. Original artwork and the earlier gold wordmark live
+`web/app/apple-icon.png`; install icons (any + maskable, 192/512) live in
+`web/public/icons/` and are regenerated with `node scripts/generate-pwa-icons.mjs`
+from `web/`. Original artwork and the earlier gold wordmark live
 in `img/`; optimized source artwork remains in `web/public/brand/`.
 
 ## Code
