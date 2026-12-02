@@ -12,33 +12,43 @@ import { ConversationChat } from "@/components/conversation-chat";
 import { readApiResponse } from "@/lib/api-response";
 import { chatRecovery } from "@/lib/chat-recovery";
 import {
-  chatDeepLink, isWorkoutReport, latestCreatedAt, LIST_REFRESH_INTERVAL_MS, mergeLatest, newReportIds, reportsSeenStore,
+  chatDeepLink, conversationHeading, isWorkoutReport, latestCreatedAt, LIST_REFRESH_INTERVAL_MS, mergeLatest, newReportIds, reportsSeenStore,
   withoutChatParam,
 } from "@/lib/report-notices";
 import {
   conversationListSchema, conversationResponseSchema, type Conversation, type ConversationSummary,
 } from "@/lib/conversation-types";
 
+type ListKind = "chats" | "reports";
+
 export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, userId }: {
   onSettings: () => void; onSignOut: () => void; signingOut: boolean; accountError: string | null; userId: string;
 }) {
+  // Normal chats and workout reports are listed separately (see ListKind); `conversations` holds the reports for badges.
+  const [chatList, setChatList] = useState<ConversationSummary[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [active, setActive] = useState<Conversation | null>(null);
   const [opened, setOpened] = useState(0);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [openList, setOpenList] = useState<ListKind | null>(null);
+  const showHistory = openList !== null;
+  const setShowHistory = useCallback((value: boolean) => setOpenList(value ? "chats" : null), []);
   const [rowMenu, setRowMenu] = useState<string | null>(null);
   const dismissRowMenu = useCallback(() => setRowMenu(null), []);
   const [chatAction, setChatAction] = useState<{ kind: "rename" | "delete"; chat: Pick<Conversation, "id" | "title"> } | null>(null);
-  const search = useChatSearch();
+  const chatSearch = useChatSearch("chats");
+  const reportSearch = useChatSearch("reports");
+  const search = openList === "reports" ? reportSearch : chatSearch;
+  const searchReload = useCallback(() => { chatSearch.reload(); reportSearch.reload(); }, [chatSearch.reload, reportSearch.reload]);
   const searchInput = useRef<HTMLInputElement>(null);
   const historyToggle = useRef<HTMLButtonElement>(null);
+  const reportsToggle = useRef<HTMLButtonElement>(null);
   const historyPanel = useRef<HTMLElement>(null);
   const accountMenu = useRef<HTMLDetailsElement>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState<Record<ListKind, boolean>>({ chats: false, reports: false });
+  const [page, setPage] = useState<Record<ListKind, number>>({ chats: 0, reports: 0 });
   const [error, setError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const shell = useRef<HTMLElement>(null);
@@ -66,7 +76,8 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
-      if (!historyPanel.current?.contains(event.target) && !historyToggle.current?.contains(event.target)) {
+      if (!historyPanel.current?.contains(event.target) && !historyToggle.current?.contains(event.target)
+        && !reportsToggle.current?.contains(event.target)) {
         setShowHistory(false);
         dismissRowMenu();
       }
@@ -82,7 +93,7 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
         historyPanel.current?.querySelector<HTMLButtonElement>(`[aria-controls="chat-actions-${rowMenu}"]`)?.focus();
       } else if (showHistory) {
         setShowHistory(false);
-        historyToggle.current?.focus();
+        (openList === "reports" ? reportsToggle : historyToggle).current?.focus();
       }
     };
     document.addEventListener("pointerdown", outside);
@@ -91,7 +102,7 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape);
     };
-  }, [showHistory, rowMenu, dismissRowMenu]);
+  }, [showHistory, openList, rowMenu, dismissRowMenu, setShowHistory]);
 
   function closeMenus() {
     setShowHistory(false);
@@ -114,16 +125,20 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     catch (error) { if (!(error instanceof Error)) throw error; }
   }, [userId]);
 
-  const list = useCallback(async (page = 0, append = false) => {
-    const result = await readApiResponse(await fetch(`/api/conversations?page=${page}`, { cache: "no-store" }), conversationListSchema);
-    setConversations((old) => append
+  const list = useCallback(async (kind: ListKind, page = 0, append = false) => {
+    const result = await readApiResponse(await fetch(`/api/conversations?page=${page}&kind=${kind}`, { cache: "no-store" }), conversationListSchema);
+    (kind === "reports" ? setConversations : setChatList)((old) => append
       ? [...new Map([...old, ...result.conversations].map((chat) => [chat.id, chat])).values()]
       : result.conversations);
-    setHasMore(result.hasMore);
-    setPage(page);
+    setHasMore((old) => ({ ...old, [kind]: result.hasMore }));
+    setPage((old) => ({ ...old, [kind]: page }));
     setActive((current) => current ? { ...current, title: result.conversations.find((chat) => chat.id === current.id)?.title ?? current.title } : null);
     return result.conversations;
   }, []);
+  const listBoth = useCallback(async () => {
+    const [chats, reports] = await Promise.all([list("chats"), list("reports")]);
+    return { chats, reports };
+  }, [list]);
 
   function remember(id: string | null) {
     try {
@@ -141,14 +156,15 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
       try {
         const link = chatDeepLink(window.location.search);
         if (link) window.history.replaceState(window.history.state, "", withoutChatParam(window.location.href));
-        const rows = await list();
+        const lists = await listBoth();
+        const rows = mergeLatest(lists.chats, lists.reports);
         if (disposed) return;
         let stored: string | null = null;
         try { stored = reportsSeenStore(window.localStorage, userId).get(); }
         catch (error) { if (!(error instanceof Error)) throw error; }
         // First visit on this device: existing reports count as seen.
         if (stored) { seenRef.current = stored; setSeenAt(stored); }
-        else markSeen(latestCreatedAt(rows, null) ?? new Date().toISOString());
+        else markSeen(latestCreatedAt(lists.reports, null) ?? new Date().toISOString());
         lastRefresh.current = Date.now();
         let selected = rows[0]?.id;
         try { selected = chatRecovery(window.localStorage, userId).active() ?? selected; }
@@ -172,15 +188,17 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     }
     void load();
     return () => { disposed = true; };
-  }, [list, markSeen, userId]);
+  }, [listBoth, markSeen, userId]);
 
   // Picks up reports delivered while the tab was in the background, without dropping older loaded pages.
   const refresh = useCallback(async (force = false) => {
     if (!force && (document.visibilityState !== "visible" || Date.now() - lastRefresh.current < LIST_REFRESH_INTERVAL_MS)) return;
     lastRefresh.current = Date.now();
     try {
-      const result = await readApiResponse(await fetch("/api/conversations?page=0", { cache: "no-store" }), conversationListSchema);
-      setConversations((old) => mergeLatest(result.conversations, old));
+      const [chats, reports] = await Promise.all((["chats", "reports"] as const).map(async (kind) =>
+        readApiResponse(await fetch(`/api/conversations?page=0&kind=${kind}`, { cache: "no-store" }), conversationListSchema)));
+      setChatList((old) => mergeLatest(chats.conversations, old));
+      setConversations((old) => mergeLatest(reports.conversations, old));
     } catch (error) {
       if (!(error instanceof Error)) throw error; // Background refresh; the list stays as it was.
     }
@@ -210,12 +228,13 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     if (active && isWorkoutReport(active)) markSeen(active.created_at);
   }, [active, markSeen]);
 
-  // Closing the Chats list counts as having seen everything it showed.
-  const wasShowingHistory = useRef(false);
+  // Closing the Reports list counts as having seen everything it showed.
+  const wasShowingReports = useRef(false);
+  const showingReports = openList === "reports" && !reportSearch.term;
   useEffect(() => {
-    if (wasShowingHistory.current && !showHistory && !search.term) markSeen(latestCreatedAt(conversations, null));
-    wasShowingHistory.current = showHistory && !search.term;
-  }, [showHistory, conversations, markSeen, search.term]);
+    if (wasShowingReports.current && !showingReports) markSeen(latestCreatedAt(conversations, null));
+    wasShowingReports.current = showingReports;
+  }, [showingReports, conversations, markSeen]);
 
   async function run(operation: () => Promise<void>) {
     if (action.current || busy) return;
@@ -248,8 +267,8 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     setOpened((value) => value + 1);
     setShowHistory(false);
     remember(conversation.id);
-    await list();
-    search.reload();
+    await listBoth();
+    searchReload();
   }
 
   async function rename(chat: Pick<Conversation, "id" | "title">, title: string) {
@@ -258,8 +277,8 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     }), conversationResponseSchema);
     setActive((current) => current?.id === chat.id ? { ...current, title: conversation.title } : current);
     setChatAction(null);
-    await list();
-    search.reload();
+    await listBoth();
+    searchReload();
   }
 
   async function remove(chat: Pick<Conversation, "id" | "title">) {
@@ -276,36 +295,47 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
       if (!(error instanceof Error)) throw error;
       setStorageError("The chat was deleted from your account, but its local draft could not be removed from this browser.");
     }
-    setShowHistory(true);
-    await list();
-    search.reload();
+    setOpenList(isWorkoutReport(latest.conversation) ? "reports" : "chats");
+    await listBoth();
+    searchReload();
   }
 
   const saved = useCallback(() => {
-    search.reload();
-    void list().catch((error: unknown) => {
+    searchReload();
+    void listBoth().catch((error: unknown) => {
       if (!(error instanceof Error)) throw error;
       setError(error.message);
     });
-  }, [list, search.reload]);
+  }, [listBoth, searchReload]);
   const disabled = busy || acting || loading;
   openFromNotification.current = (id) => { void run(() => open(id)); };
   const newReports = newReportIds(conversations, seenAt, active?.id ?? null);
   const latestReport = conversations.find((chat) => newReports.has(chat.id));
-  const history = search.term ? search.conversations : conversations;
-  const historyHasMore = search.term ? search.hasMore : hasMore;
+  const kind: ListKind = openList ?? "chats";
+  const reportsList = kind === "reports";
+  const noun = reportsList ? "reports" : "chats";
+  const history = search.term ? search.conversations : reportsList ? conversations : chatList;
+  const historyHasMore = search.term ? search.hasMore : hasMore[kind];
+  const actionToggle = chatAction && conversations.some((chat) => chat.id === chatAction.chat.id) ? reportsToggle : historyToggle;
 
   return (
     <main ref={shell} className="chat-shell mx-auto flex h-dvh w-full max-w-5xl flex-col">
       <header className="chat-header flex shrink-0 flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3">
         <BrandMark className="brand-mark h-10 w-10" />
-        <div className="mr-auto min-w-0"><h1 className="text-xl font-black tracking-tight">Nakama</h1><p className="max-w-56 truncate text-xs text-ink-muted">{active?.title ?? "Your training companion"}</p></div>
+        <div className="mr-auto min-w-0"><h1 className="text-xl font-black tracking-tight">Nakama</h1><p className="max-w-56 truncate text-xs text-ink-muted">{active ? conversationHeading(active) : "Your training companion"}</p></div>
         <button ref={historyToggle} onClick={() => {
           if (accountMenu.current) accountMenu.current.open = false;
           dismissRowMenu();
-          setShowHistory((value) => !value);
-        }} aria-expanded={showHistory} aria-controls="chat-history" className="chat-history-toggle min-h-11">
-          Chats{newReports.size > 0 && <span className="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-xs font-semibold text-on-brand no-underline">
+          setOpenList((value) => value === "chats" ? null : "chats");
+        }} aria-expanded={openList === "chats"} aria-controls="chat-history" className="chat-history-toggle min-h-11">
+          Chats<ChatIcon name="chevron" />
+        </button>
+        <button ref={reportsToggle} onClick={() => {
+          if (accountMenu.current) accountMenu.current.open = false;
+          dismissRowMenu();
+          setOpenList((value) => value === "reports" ? null : "reports");
+        }} aria-expanded={openList === "reports"} aria-controls="report-history" className="chat-history-toggle min-h-11">
+          Reports{newReports.size > 0 && <span className="ml-1 rounded-full bg-brand px-1.5 py-0.5 text-xs font-semibold text-on-brand no-underline">
             {newReports.size}<span className="sr-only"> new workout {newReports.size === 1 ? "report" : "reports"}</span></span>}
           <ChatIcon name="chevron" />
         </button>
@@ -321,11 +351,12 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
             <ChatIcon name="logout" />{signingOut ? "Signing out..." : "Sign out"}
           </button>
         </div></details>
-        {showHistory && <nav ref={historyPanel} id="chat-history" aria-label="Saved conversations" className="chat-history-popover">
-          <div className="chat-history-heading"><h2>Your chats</h2><span>{conversations.length} {hasMore ? "recent " : ""}{conversations.length === 1 ? "conversation" : "conversations"}</span></div>
+        {showHistory && <nav ref={historyPanel} key={kind} id={reportsList ? "report-history" : "chat-history"}
+          aria-label={reportsList ? "Workout reports" : "Saved conversations"} className="chat-history-popover">
+          <div className="chat-history-heading"><h2>{reportsList ? "Workout reports" : "Your chats"}</h2><span>{(reportsList ? conversations : chatList).length} {hasMore[kind] ? "recent " : ""}{(reportsList ? conversations : chatList).length === 1 ? (reportsList ? "report" : "conversation") : (reportsList ? "reports" : "conversations")}</span></div>
           <div className="chat-history-search">
             <ChatIcon name="search" />
-            <input ref={searchInput} type="search" aria-label="Search chat names" placeholder="Search chat names"
+            <input ref={searchInput} type="search" aria-label={`Search ${noun === "chats" ? "chat" : "report"} names`} placeholder={`Search ${noun === "chats" ? "chat" : "report"} names`}
               maxLength={80} value={search.query} onChange={(event) => { dismissRowMenu(); search.setQuery(event.target.value); }} />
             {search.query && <button aria-label="Clear search" onClick={() => { search.setQuery(""); searchInput.current?.focus(); }}><ChatIcon name="close" /></button>}
           </div>
@@ -333,9 +364,11 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
             ? "Search could not be loaded." : `${history.length}${historyHasMore ? "+" : ""} ${history.length === 1 ? "result" : "results"}`}</p>}
           <div className="chat-history-list" aria-busy={Boolean(search.term) && search.loading}>
             {search.term && search.error && <div className="chat-history-empty" role="alert">{search.error}<button className="chat-history-more" onClick={search.retry} disabled={search.loading}>Retry search</button></div>}
-            {history.length === 0 && !search.term && <p className="chat-history-empty">Start a new chat to save your first conversation.</p>}
+            {history.length === 0 && !search.term && <p className="chat-history-empty">{reportsList
+              ? "No workout reports yet. They appear here after you log a workout in Hevy with reports turned on."
+              : "Start a new chat to save your first conversation."}</p>}
             {history.length === 0 && search.term && !search.loading && !search.error && <div className="chat-search-empty">
-              <ChatIcon name="search" /><h3>No chats found.</h3><p>Try a different chat name, or clear your search to see them all.</p>
+              <ChatIcon name="search" /><h3>No {noun} found.</h3><p>Try a different {noun === "chats" ? "chat" : "report"} name, or clear your search to see them all.</p>
               <button onClick={() => { search.setQuery(""); searchInput.current?.focus(); }}>Clear search</button>
             </div>}
             {history.map((chat) => <ChatHistoryRow key={chat.id} chat={chat} active={active?.id === chat.id}
@@ -344,8 +377,8 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
               onDismiss={dismissRowMenu} onOpen={() => { dismissRowMenu(); void run(() => open(chat.id)); }} onAction={editChat} />)}
             {historyHasMore && !search.error && <button disabled={disabled || search.loading} onClick={() => {
               if (search.term) search.loadMore();
-              else void run(async () => { await list(page + 1, true); });
-            }} className="chat-history-more">{search.term ? search.loading ? "Loading..." : "Load more matches" : "Load older chats"}</button>}
+              else void run(async () => { await list(kind, page[kind] + 1, true); });
+            }} className="chat-history-more">{search.term ? search.loading ? "Loading..." : "Load more matches" : `Load older ${noun}`}</button>}
           </div>
         </nav>}
       </header>
@@ -360,14 +393,14 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
           flushRef={flush} navigating={acting} onReopen={() => { void run(() => open(active.id)); }} />
           : <div className="min-h-0 flex-1 overflow-y-auto p-6 sm:p-10"><div className="training-hero"><p className="eyebrow">Your training starts here</p><h2>Show up.<br /><span>Move forward.</span></h2><p className="hero-description">A little direction for your next big effort. Open a chat and let’s get to work.</p></div>
             <button disabled={disabled} onClick={() => { void run(create); }} className="mt-4 min-h-11 rounded-xl bg-brand px-4 font-semibold">Start a new chat</button>
-            {error && <button onClick={() => { void run(async () => { await list(); }); }} className="ml-4 min-h-11 underline">Retry loading chats</button>}
+            {error && <button onClick={() => { void run(async () => { await listBoth(); }); }} className="ml-4 min-h-11 underline">Retry loading chats</button>}
           </div>}
       {chatAction && (chatAction.kind === "rename"
         ? <ChatActionDialog key={`rename:${chatAction.chat.id}`} kind="rename" title={chatAction.chat.title} busy={acting}
-          error={error} returnFocusRef={historyToggle} onClose={() => setChatAction(null)}
+          error={error} returnFocusRef={actionToggle} onClose={() => setChatAction(null)}
           onConfirm={(title) => { void run(() => rename(chatAction.chat, title)); }} />
         : <ChatActionDialog key={`delete:${chatAction.chat.id}`} kind="delete" title={chatAction.chat.title} busy={acting}
-          error={error} returnFocusRef={historyToggle} onClose={() => setChatAction(null)}
+          error={error} returnFocusRef={actionToggle} onClose={() => setChatAction(null)}
           onConfirm={() => { void run(() => remove(chatAction.chat)); }} />)}
     </main>
   );

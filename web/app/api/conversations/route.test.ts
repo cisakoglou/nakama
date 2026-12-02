@@ -35,7 +35,7 @@ beforeEach(() => {
 
 it("lists and creates only for the server-verified account", async () => {
   expect((await GET(request())).status).toBe(200);
-  expect(mocks.list).toHaveBeenCalledWith(0, "");
+  expect(mocks.list).toHaveBeenCalledWith(0, "", "all");
   expect((await POST(request("POST", { user_id: "forged" }))).status).toBe(201);
   expect(mocks.store.mock.calls.every((call) => call[1] === id)).toBe(true);
   expect(mocks.create).toHaveBeenCalledWith();
@@ -45,7 +45,19 @@ it("searches all saved titles on the requested page for the verified account", a
   const response = await GET(new NextRequest("https://nakama.test/api/conversations?page=2&q=%20Squat%20"));
   expect(response.status).toBe(200);
   expect(mocks.store).toHaveBeenCalledWith("verified-client", id);
-  expect(mocks.list).toHaveBeenCalledWith(2, "Squat");
+  expect(mocks.list).toHaveBeenCalledWith(2, "Squat", "all");
+});
+
+it("passes the requested kind through and rejects unknown kinds before querying storage", async () => {
+  for (const kind of ["chats", "reports", "all"]) {
+    expect((await GET(new NextRequest(`https://nakama.test/api/conversations?kind=${kind}&page=1&q=a`))).status).toBe(200);
+    expect(mocks.list).toHaveBeenLastCalledWith(1, "a", kind);
+  }
+  mocks.store.mockClear();
+  for (const kind of ["report", "", "%25", "chats,reports"]) {
+    expect((await GET(new NextRequest(`https://nakama.test/api/conversations?kind=${kind}`))).status).toBe(400);
+  }
+  expect(mocks.store).not.toHaveBeenCalled();
 });
 
 it("rejects oversized searches and invalid pages before querying storage", async () => {

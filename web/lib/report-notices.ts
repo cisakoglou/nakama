@@ -21,6 +21,11 @@ export function isWorkoutReport(chat: Pick<ConversationSummary, "first_message_i
   return firstMessageId?.startsWith("workout-report-") ?? false;
 }
 
+// Header label of the open conversation: reports are always named as such, even if the title was renamed.
+export function conversationHeading(chat: Pick<Conversation, "title" | "messages">) {
+  return isWorkoutReport(chat) && !/^workout report\b/i.test(chat.title) ? `Workout report: ${chat.title}` : chat.title;
+}
+
 // Report chats created after the user last looked at the list. created_at (not updated_at) so that
 // chatting inside an old report does not mark it new again. Without a stored mark nothing is new.
 export function newReportIds(chats: ConversationSummary[], seenAt: string | null, activeId: string | null = null) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConversationSummary } from "@/lib/conversation-types";
 import { base64UrlToBytes, pushSupport, sameServerKey, type PushEnvironment } from "./push-client";
 import {
-  chatDeepLink, isWorkoutReport, latestCreatedAt, mergeLatest, newReportIds, reportsSeenStore, withoutChatParam,
+  chatDeepLink, conversationHeading, isWorkoutReport, latestCreatedAt, mergeLatest, newReportIds, reportsSeenStore, withoutChatParam,
 } from "./report-notices";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -96,5 +96,15 @@ describe("push support", () => {
     expect(sameServerKey(base64UrlToBytes(key).buffer as ArrayBuffer, key)).toBe(true);
     expect(sameServerKey(new Uint8Array([4, 250, 190, 0]).buffer, key)).toBe(false);
     expect(sameServerKey(null, key)).toBe(false);
+  });
+});
+
+describe("conversation heading", () => {
+  const messages = (first: string) => [{ id: first, role: "assistant" as const, content: "x" }];
+  it("names reports as such, including renamed ones, and leaves chats alone", () => {
+    expect(conversationHeading({ title: "Workout report: Legs", messages: messages("workout-report-1") })).toBe("Workout report: Legs");
+    expect(conversationHeading({ title: "Leg day notes", messages: messages("workout-report-1") })).toBe("Workout report: Leg day notes");
+    expect(conversationHeading({ title: "Leg day notes", messages: messages("m1") })).toBe("Leg day notes");
+    expect(conversationHeading({ title: "New chat", messages: [] })).toBe("New chat");
   });
 });

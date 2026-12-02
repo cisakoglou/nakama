@@ -6,6 +6,11 @@ import {
 } from "@/lib/conversation-types";
 import type { Database } from "@/lib/supabase/database";
 
+/** Which conversations a list returns: normal chats, post-workout reports, or both. */
+export const conversationKindSchema = z.enum(["chats", "reports", "all"]);
+export type ConversationKind = z.infer<typeof conversationKindSchema>;
+const REPORT_ID_PATTERN = "workout-report-%";
+
 export class ConversationError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
@@ -41,8 +46,11 @@ export function conversationStore(client: SupabaseClient<Database>, userId: stri
     return result.data;
   }
   return {
-    async list(page: number, search = "") {
+    async list(page: number, search = "", kind: ConversationKind = "all") {
       let query = table().select("id, title, status, created_at, updated_at, first_message_id:messages->0->>id").eq("user_id", userId);
+      // Post-workout reports are recognised by their first message id (see isWorkoutReport); the pattern is a literal.
+      if (kind === "reports") query = query.like("messages->0->>id", REPORT_ID_PATTERN);
+      else if (kind === "chats") query = query.or(`messages->0->>id.is.null,messages->0->>id.not.like.${REPORT_ID_PATTERN.replace("%", "*")}`);
       if (search) {
         // A literal regex avoids PostgREST's LIKE wildcard aliases, including "*".
         query = query.filter("title", "imatch", search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));

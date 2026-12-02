@@ -12,7 +12,7 @@ type SearchResult = {
   error: string | null;
 };
 
-export function useChatSearch() {
+export function useChatSearch(kind: "chats" | "reports" = "chats") {
   const [query, setInput] = useState("");
   const [request, setRequest] = useState<SearchRequest>({ query: "", page: 0, revision: 0 });
   const [result, setResult] = useState<SearchResult | null>(null);
@@ -24,7 +24,7 @@ export function useChatSearch() {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ q: request.query, page: String(request.page) });
+        const params = new URLSearchParams({ q: request.query, page: String(request.page), kind });
         const data = await readApiResponse(await fetch(`/api/conversations?${params}`, {
           cache: "no-store", signal: controller.signal,
         }), conversationListSchema);
@@ -45,7 +45,7 @@ export function useChatSearch() {
       }
     }, request.page === 0 ? 250 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [request]);
+  }, [request, kind]);
 
   const setQuery = useCallback((value: string) => {
     setInput(value);

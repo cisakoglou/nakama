@@ -8,7 +8,7 @@ import type { Conversation } from "./conversation-types";
 vi.mock("server-only", () => ({}));
 const query = {
   select: vi.fn(), eq: vi.fn(), or: vi.fn(), update: vi.fn(), delete: vi.fn(), maybeSingle: vi.fn(),
-  filter: vi.fn(), order: vi.fn(), range: vi.fn(),
+  filter: vi.fn(), order: vi.fn(), range: vi.fn(), like: vi.fn(),
 };
 const client = createClient<Database>("https://supabase.example.test", "sb_publishable_test", {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -25,7 +25,7 @@ const summary = { ...chat, first_message_id: null };
 beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(client, "from").mockReturnValue(query as ReturnType<typeof client.from>);
-  for (const method of [query.select, query.eq, query.or, query.update, query.delete, query.filter, query.order]) method.mockReturnValue(query);
+  for (const method of [query.select, query.eq, query.or, query.update, query.delete, query.filter, query.order, query.like]) method.mockReturnValue(query);
   query.maybeSingle.mockResolvedValue({ data: chat, error: null });
 });
 
@@ -47,6 +47,86 @@ it("preserves unfiltered history and surfaces search storage failures", async ()
   query.range.mockResolvedValue({ data: null, error: { code: "unavailable" } });
   await expect(store.list(0, "Squat")).rejects.toMatchObject({ status: 503 });
 });
+
+it("filters by kind on the first message id before pagination", async () => {
+  query.range.mockResolvedValue({ data: [summary], error: null });
+  await store.list(1, "", "reports");
+  expect(query.like).toHaveBeenCalledWith("messages->0->>id", "workout-report-%");
+  expect(query.or).not.toHaveBeenCalled();
+  expect(query.eq).toHaveBeenCalledWith("user_id", id);
+  expect(query.like.mock.invocationCallOrder[0]).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+  query.like.mockClear();
+  query.or.mockClear();
+  query.filter.mockClear();
+  await store.list(0, "Squat", "chats");
+  expect(query.or).toHaveBeenCalledWith("messages->0->>id.is.null,messages->0->>id.not.like.workout-report-*");
+  expect(query.filter).toHaveBeenCalledWith("title", "imatch", "Squat");
+  expect(query.like).not.toHaveBeenCalled();
+  query.or.mockClear();
+  await store.list(0);
+  expect(query.like).not.toHaveBeenCalled();
+  expect(query.or).not.toHaveBeenCalled();
+});
+
+it("separates chats from reports against PostgreSQL, combined with search and paging", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create table chat_conversations (
+      id uuid, user_id uuid, title text, status text, created_at timestamptz, updated_at timestamptz,
+      messages jsonb default '[]'
+    )`);
+    const report = JSON.stringify([{ id: "workout-report-abc", role: "assistant", content: "R" }]);
+    const normal = JSON.stringify([{ id: "m1", role: "user", content: "hi" }]);
+    // 25 reports, 22 chats with messages, 3 empty chats, and another user's report.
+    await db.query(`insert into chat_conversations (id, user_id, title, status, created_at, updated_at, messages)
+      select md5('r'||i)::uuid, $1::uuid, 'Squat report '||i, 'ready', now(), now() - (i||' minutes')::interval, $2::jsonb from generate_series(1,25) i`, [id, report]);
+    await db.query(`insert into chat_conversations (id, user_id, title, status, created_at, updated_at, messages)
+      select md5('c'||i)::uuid, $1::uuid, case when i <= 3 then 'Squat chat '||i else 'Other '||i end, 'ready', now(), now() - (i||' minutes')::interval, $2::jsonb from generate_series(1,22) i`, [id, normal]);
+    await db.query(`insert into chat_conversations (id, user_id, title, status, created_at, updated_at)
+      select md5('e'||i)::uuid, $1::uuid, 'Empty '||i, 'ready', now(), now() from generate_series(1,3) i`, [id]);
+    await db.query(`insert into chat_conversations (id, user_id, title, status, created_at, updated_at, messages)
+      values (gen_random_uuid(), gen_random_uuid(), 'Foreign report', 'ready', now(), now(), $1::jsonb)`, [report]);
+    const databaseClient = createClient<Database>("https://supabase.example.test", "sb_publishable_test", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async (input) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        const where = ["user_id = $1"];
+        const params: unknown[] = [id];
+        const like = url.searchParams.get("messages->0->>id");
+        if (like) { expect(like).toBe("like.workout-report-%"); where.push("messages->0->>'id' like 'workout-report-%'"); }
+        const either = url.searchParams.get("or");
+        if (either) {
+          expect(either).toBe("(messages->0->>id.is.null,messages->0->>id.not.like.workout-report-*)");
+          where.push("(messages->0->>'id' is null or messages->0->>'id' not like 'workout-report-%')");
+        }
+        const title = url.searchParams.get("title");
+        if (title) { params.push(title.slice(7)); where.push(`title ~* $${params.length}`); }
+        params.push(Number(url.searchParams.get("limit")), Number(url.searchParams.get("offset")));
+        const data = await db.query(`select *, messages->0->>'id' as first_message_id from chat_conversations
+          where ${where.join(" and ")} order by updated_at desc, id desc limit $${params.length - 1} offset $${params.length}`, params);
+        return Response.json(data.rows);
+      } },
+    });
+    const kinds = conversationStore(databaseClient, id);
+    const reports = await kinds.list(0, "", "reports");
+    expect(reports.conversations).toHaveLength(20);
+    expect(reports.hasMore).toBe(true);
+    expect(reports.conversations.every((chat) => chat.first_message_id === "workout-report-abc")).toBe(true);
+    expect((await kinds.list(1, "", "reports")).conversations).toHaveLength(5);
+    expect((await kinds.list(1, "", "reports")).hasMore).toBe(false);
+    const chats = await kinds.list(0, "", "chats");
+    expect(chats.conversations).toHaveLength(20);
+    expect(chats.hasMore).toBe(true);
+    expect(chats.conversations.every((chat) => !chat.first_message_id?.startsWith("workout-report-"))).toBe(true);
+    expect((await kinds.list(1, "", "chats")).conversations).toHaveLength(5); // 22 chats + 3 empty
+    expect((await kinds.list(0, "", "all")).conversations.some((chat) => chat.title === "Foreign report")).toBe(false);
+    const squatChats = await kinds.list(0, "Squat", "chats");
+    expect(squatChats.conversations.map((chat) => chat.title).sort()).toEqual(["Squat chat 1", "Squat chat 2", "Squat chat 3"]);
+    expect((await kinds.list(0, "squat", "reports")).conversations).toHaveLength(20);
+    expect((await kinds.list(0, "Empty", "chats")).conversations).toHaveLength(3);
+    expect((await kinds.list(0, "Empty", "reports")).conversations).toHaveLength(0);
+  } finally { await db.close(); }
+}, 30_000);
 
 it("executes literal case-insensitive searches and pagination against PostgreSQL", async () => {
   const db = new PGlite();
