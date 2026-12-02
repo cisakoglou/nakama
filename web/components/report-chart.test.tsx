@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoachingText } from "./coaching-text";
-import { RangeChartsView, ReportChart, cachedRange, clearRangeCache, loadRange, parseChartBlock, type ChartV2 } from "./report-chart";
+import { RangeChartsView, ReportChart, cachedRange, clearRangeCache, embeddedRange, loadRange, parseChartBlock, type ChartV2 } from "./report-chart";
 
 const weighted = {
   v: 1, title: "Bench press", current_date: "2026-11-18",
@@ -287,5 +288,44 @@ describe("hold charts", () => {
     expect(html).toContain('<figcaption class="report-chart-label">Longest hold</figcaption>');
     expect(html).toContain("from 0:45 on 10 Nov to 1:05 on 18 Nov");
     expect(html).toContain("<td>1:05</td>");
+  });
+});
+
+describe("bodyweight rep charts", () => {
+  const body = (extra: object[]) => ({ v: 1, title: "Sit-up", current_date: "2026-11-18", series: [
+    { key: "total_reps", label: "Total reps", unit: "reps", points: [{ date: "2026-11-10", value: 40 }, { date: "2026-11-18", value: 58 }] }, ...extra] });
+  it("renders total reps with max reps per set, and still renders old payloads without it", () => {
+    const both = renderToStaticMarkup(<ReportChart text={JSON.stringify(body([{ key: "best_reps", label: "Max reps per set", unit: "reps", points: [{ date: "2026-11-10", value: 18 }, { date: "2026-11-18", value: 22 }] }]))} />);
+    expect(both.match(/role="img"/g)).toHaveLength(2);
+    expect(both).toContain('<figcaption class="report-chart-label">Max reps per set</figcaption>');
+    const old = renderToStaticMarkup(<ReportChart text={JSON.stringify(body([]))} />);
+    expect(old.match(/role="img"/g)).toHaveLength(1);
+    expect(old).not.toContain("chart unavailable");
+  });
+});
+
+describe("older-data charts and series colours", () => {
+  const v2 = (first: string) => parseChartBlock(JSON.stringify({
+    v: 2, exercise_template_id: "PLANK", title: "Plank", current_date: "2026-11-13",
+    series: [{ key: "longest_hold", label: "Longest hold", unit: "s", points: [{ date: first, value: 96 }, { date: "2026-11-13", value: 120 }] }],
+  })) as ChartV2;
+  it("opens on 1Y when the report's own data reaches back past 3 months, never labelling it 3M", () => {
+    clearRangeCache();
+    const old = v2("2026-07-13");
+    expect(embeddedRange(old)).toBe("1y");
+    expect(cachedRange(old, "1y")?.chart).toBe(old);
+    expect(cachedRange(old, "3m")).toBeUndefined();
+    const html = renderToStaticMarkup(<ReportChart text={JSON.stringify(old)} />);
+    expect(html).toContain("<span>Last 1 year</span>");
+    expect(html).not.toContain("<span>Last 3 months</span>");
+    expect(html).toContain('aria-pressed="true" aria-label="Last 1 year"');
+    const recent = v2("2026-10-20");
+    expect(embeddedRange(recent)).toBe("3m");
+    expect(cachedRange(recent, "3m")?.chart).toBe(recent);
+  });
+  it("gives max reps its own secondary colour, with a caption swatch matching the line", () => {
+    const css = readFileSync(`${process.cwd()}/app/globals.css`, "utf8");
+    expect(css).toMatch(/\.report-chart-best_reps[^{]*\{ --series: rgb\(var\(--chart-2\)\); \}/);
+    expect(css).toMatch(/\.report-chart-label::before \{[^}]*background: var\(--series\)/);
   });
 });

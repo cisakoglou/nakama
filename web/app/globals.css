@@ -509,7 +509,9 @@ button.bg-brand:enabled:hover { background: rgb(var(--brand-hover)); transform: 
 .report-chart-series { --series: rgb(var(--chart-1)); }
 /* Dark: volume is blue (dataviz dark slot 1, 5.1:1 on canvas); max weight and reps brand orange (8.9:1). Light: brand-text
    (4.9:1) and a darker sage secondary (3.4:1). Labels always name the series. */
-.report-chart-volume { --series: rgb(var(--chart-2)); }
+.report-chart-volume, .report-chart-best_reps, .report-chart-total_hold { --series: rgb(var(--chart-2)); }
+/* Swatch in the caption doubles as the legend: it always matches the plotted line. */
+.report-chart-label::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--series); }
 .report-chart-line { stroke: var(--series); stroke-width: 2; stroke-linecap: round; }
 .report-chart-dot { fill: rgb(var(--canvas)); stroke: var(--series); stroke-width: 1.5; }
 .report-chart-halo { fill: rgb(var(--canvas)); stroke: rgb(var(--ink)); stroke-width: 1.5; }

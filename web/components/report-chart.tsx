@@ -3,7 +3,7 @@
 import React from "react";
 import { z } from "zod";
 import { readApiResponse } from "@/lib/api-response";
-import { formatDuration, isoWeekMonday } from "@/lib/exercise-series";
+import { formatDuration, isoWeekMonday, rangeStart } from "@/lib/exercise-series";
 
 // Mirrors CHART-CONTRACT.md (v1) and CHART-CONTRACT-v2.md exactly. Strict: unknown fields reject the whole block.
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -13,7 +13,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 });
 const point = z.object({ date: isoDate, value: z.number().finite().min(0) }).strict();
 const seriesSchema = (minPoints: number) => z.object({
-  key: z.enum(["volume", "max_weight", "total_reps", "longest_hold", "total_hold"]),
+  key: z.enum(["volume", "max_weight", "total_reps", "best_reps", "longest_hold", "total_hold"]),
   label: z.string().min(1).max(40),
   unit: z.enum(["kg", "lb", "reps", "s"]),
   points: z.array(point).min(minPoints).max(60),
@@ -181,11 +181,19 @@ const RANGE_LABELS: Record<ChartRange, { short: string; long: string }> = {
 const rangeCache = new Map<string, RangeView>();
 export function clearRangeCache() { rangeCache.clear(); }
 const cacheKey = (block: ChartV2, range: ChartRange) => `${block.exercise_template_id}|${range}|${block.current_date}`;
-const embeddedView = (block: ChartV2): RangeView => ({ range: "3m", granularity: "session", chart: block });
+/**
+ * The range the report's own data covers: 3M normally, but when a report charts older sessions (nothing in the
+ * last 3 months, so it falls back to up to a year) the data is labelled and opened as 1Y, never as "Last 3 months".
+ */
+export function embeddedRange(block: ChartV2): ChartRange {
+  const first = block.series[0]?.points[0]?.date;
+  return first && first < rangeStart(block.current_date, "3m") ? "1y" : "3m";
+}
+const embeddedView = (block: ChartV2): RangeView => ({ range: embeddedRange(block), granularity: "session", chart: block });
 
-/** The view for a range if it needs no request: 3M is the report's own data; others come from the cache. */
+/** The view for a range if it needs no request: the report's own range; others come from the cache. */
 export function cachedRange(block: ChartV2, range: ChartRange): RangeView | undefined {
-  return range === "3m" ? embeddedView(block) : rangeCache.get(cacheKey(block, range));
+  return range === embeddedRange(block) ? embeddedView(block) : rangeCache.get(cacheKey(block, range));
 }
 
 /** Loads a range from the endpoint (or cache) and validates it strictly. Throws on any failure. */
@@ -243,10 +251,10 @@ export function RangeChartsView({ title, selected, shown, status, id, onSelect }
 }
 
 function RangeCharts({ block, id }: { block: ChartV2; id: string }) {
-  const [selected, setSelected] = React.useState<ChartRange>("3m");
+  const [selected, setSelected] = React.useState<ChartRange>(() => embeddedRange(block));
   const [shown, setShown] = React.useState<RangeView>(() => embeddedView(block));
   const [status, setStatus] = React.useState<RangeStatus>("idle");
-  const wanted = React.useRef<ChartRange>("3m");
+  const wanted = React.useRef<ChartRange>(embeddedRange(block));
 
   const select = (range: ChartRange) => {
     wanted.current = range;

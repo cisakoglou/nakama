@@ -123,7 +123,7 @@ type Summary =
   | { kind: "pace"; distance: number; pace: number; sets: number };
 
 export type ChartSeries = {
-  key: "volume" | "max_weight" | "total_reps" | "longest_hold" | "total_hold";
+  key: "volume" | "max_weight" | "total_reps" | "best_reps" | "longest_hold" | "total_hold";
   label: string;
   unit: "kg" | "lb" | "reps" | "s";
   points: { date: string; value: number }[];
@@ -142,6 +142,8 @@ export type ExerciseReport = {
     noteworthy: boolean;
     fact: string;
   };
+  /** This session's own numbers (also the first entry of `lines`). */
+  stats?: string;
   /** Plain-text facts for this exercise, without the exercise name prefix. */
   lines: string[];
   chart?: ChartData;
@@ -165,6 +167,8 @@ const MAX_POINTS = 60;
 const MAX_RENDERED_CHARS = 20000;
 
 const HISTORY_DAYS = 90;
+/** Longest chart range: with nothing in HISTORY_DAYS, the chart falls back to this window; beyond it there is no chart. */
+const CHART_FALLBACK_DAYS = 365;
 const TREND_SESSIONS = 4;
 const SAME_E1RM = 0.02;
 const MIN_AVERAGE_SESSIONS = 3;
@@ -391,6 +395,33 @@ function describe(current: Summary, previous: Summary, units: Units, change: num
   return "";
 }
 
+const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
+/** This session's own numbers, always stated whether or not there is anything to compare with. */
+function statsLine(current: Summary, units: Units) {
+  const w = (kg: number) => `${grouped.format(Number((units === "lb" ? kg * KG_TO_LB : kg).toFixed(1)))} ${units}`;
+  const sets = (count: number) => `over ${count} ${count === 1 ? "set" : "sets"}`;
+  if (current.kind === "hold") {
+    return `Longest hold ${formatDuration(current.longest)} · total hold time ${formatDuration(current.totalSeconds)} ${sets(current.sets)}${current.load > 0 ? ` with ${w(current.load)}` : ""}`;
+  }
+  if (current.kind === "bodyweight") {
+    return `Best set ${current.bestReps} ${current.bestReps === 1 ? "rep" : "reps"} · ${current.totalReps} total ${current.totalReps === 1 ? "rep" : "reps"} ${sets(current.sets)}`;
+  }
+  if (current.kind === "pace") {
+    const km = current.distance / 1000;
+    return `Distance ${grouped.format(Number(km.toFixed(2)))} km · time ${formatDuration(current.pace * km)} · ${paceLabel(current.pace)} ${sets(current.sets)}`;
+  }
+  return `Top set ${w(current.topWeight)} × ${current.topReps}${current.e1rm !== null ? ` · estimated 1RM ${w(current.e1rm)}` : ""} · volume ${w(current.volume)} ${sets(current.sets)}`;
+}
+
+/** "4 months ago" style age of an earlier session, from the workout's own timestamps. */
+function ageLabel(earlierIso: string, currentIso: string) {
+  const days = Math.max(0, Math.floor((Date.parse(currentIso) - Date.parse(earlierIso)) / 86_400_000));
+  if (days < 60) return days === 1 ? "1 day ago" : `${days} days ago`;
+  if (days < 730) return `${Math.round(days / 30.4)} months ago`;
+  return `${Math.round(days / 365.25)} years ago`;
+}
+
 function recentHistory(workout: HevyWorkout, history: HevyWorkout[]) {
   const start = Date.parse(workout.start_time);
   const oldest = start - HISTORY_DAYS * 24 * 60 * 60 * 1000;
@@ -421,13 +452,13 @@ function buildChart(
   templateId: string,
   workout: HevyWorkout,
   current: Summary,
-  previousSessions: { exercise: Exercise; start: string }[],
+  previousSessions: { summary: Summary | null; start: string }[],
   units: Units,
 ): ChartData | null {
   if (current.kind === "pace") return null;
   const sessions: { date: string; summary: Summary }[] = [];
   for (const session of [...previousSessions].reverse()) {
-    const summary = summarize(session.exercise);
+    const summary = session.summary;
     const date = isoDay(session.start);
     if (summary && date && summary.kind === current.kind) sessions.push({ date, summary });
   }
@@ -444,7 +475,9 @@ function buildChart(
       points: recent.map(({ date, summary }) => ({ date, value: round1((summary as typeof current).totalSeconds) })) }]
     : current.kind === "bodyweight"
     ? [{ key: "total_reps", label: "Total reps", unit: "reps",
-      points: recent.map(({ date, summary }) => ({ date, value: round1((summary as typeof current).totalReps) })) }]
+      points: recent.map(({ date, summary }) => ({ date, value: round1((summary as typeof current).totalReps) })) },
+    { key: "best_reps", label: "Max reps per set", unit: "reps",
+      points: recent.map(({ date, summary }) => ({ date, value: round1((summary as typeof current).bestReps) })) }]
     : [
       { key: "volume", label: "Total volume", unit: units,
         points: recent.map(({ date, summary }) => ({ date, value: convert((summary as typeof current).volume) })) },
@@ -492,7 +525,10 @@ export function generateWorkoutReport(
       continue;
     }
     entry.supported = true;
-    entry.records = prLines(current, allPreviousSessions(workout, history, exercise.exercise_template_id), workout, units);
+    entry.stats = statsLine(current, units);
+    entry.lines.push(entry.stats);
+    const everBefore = allPreviousSessions(workout, history, exercise.exercise_template_id);
+    entry.records = prLines(current, everBefore, workout, units);
     for (const line of entry.records) {
       add("prs", line);
     }
@@ -502,20 +538,26 @@ export function generateWorkoutReport(
       return matches.length === 1 ? [{ exercise: matches[0], start: entry.start_time }] : [];
     });
     if (charts < MAX_CHARTS) {
-      const chart = buildChart(name, exercise.exercise_template_id, workout, current, previousSessions, units);
+      const chartSessions = previousSessions.length
+        ? previousSessions.map((session) => ({ summary: summarize(session.exercise), start: session.start }))
+        : everBefore.filter((candidate) =>
+          Date.parse(workout.start_time) - Date.parse(candidate.start) <= CHART_FALLBACK_DAYS * 86_400_000);
+      const chart = buildChart(name, exercise.exercise_template_id, workout, current, chartSessions, units);
       if (chart) { entry.chart = chart; charts++; }
     }
-    if (!previousSessions.length) {
-      add("limitations", `First time logging this exercise in the last ${HISTORY_DAYS} days.`);
-      continue;
-    }
-    const dated = previousSessions
+    let dated = previousSessions
       .map((session) => ({ summary: summarize(session.exercise), start: session.start }))
       .filter((entry): entry is { summary: Summary; start: string } => entry.summary !== null && comparable(current, entry.summary));
+    // Nothing recent: compare with the most recent comparable session ever (no average or trend from a single session).
+    const lastEver = dated.length ? null : everBefore.find((candidate) => comparable(current, candidate.summary));
+    if (lastEver) dated = [{ summary: lastEver.summary, start: lastEver.start }];
     if (!dated.length) {
-      add("limitations", `Earlier sessions in the last ${HISTORY_DAYS} days have no comparable normal-set metrics.`);
+      add("limitations", previousSessions.length || everBefore.length
+        ? "Earlier sessions of this exercise have no comparable normal-set metrics."
+        : "First time logging this exercise.");
       continue;
     }
+    const sinceText = lastEver ? ` in your last session of this exercise, on ${prDate(lastEver.start, workout.start_time)} (${ageLabel(lastEver.start, workout.start_time)})` : null;
     const previous = dated.map((entry) => entry.summary);
     // Always the most recent comparable session, never a more favorable older one.
     const baseline = previous[0];
@@ -524,7 +566,7 @@ export function generateWorkoutReport(
     const lowerIsBetter = current.kind === "pace";
     // Holds at a different added load than the baseline are a load change, never a better or worse result.
     if (current.kind === "hold" && baseline.kind === "hold" && !sameLoad(current.load, baseline.load)) {
-      const fact = `${describe(current, baseline, units, 0)} in the previous session of this exercise. The added load changed, so this is a change in load rather than a lower or higher result.`;
+      const fact = `${describe(current, baseline, units, 0)}${sinceText ?? " in the previous session of this exercise"}. The added load changed, so this is a change in load rather than a lower or higher result.`;
       entry.comparison = { direction: "steady", trend: null, noteworthy: false, fact };
       add("patterns", fact);
       continue;
@@ -550,7 +592,7 @@ export function generateWorkoutReport(
         : lowerIsBetter ? `${number(Math.abs(delta) * 100)}% ${delta > 0 ? "faster" : "slower"} than your 3-month average (${shown})`
         : `${percent(delta)} vs your 3-month average (${shown})`);
     }
-    const comparison = `${describe(current, baseline, units, change)} in the previous session of this exercise${clauses.length ? `; ${clauses.join("; ")}` : ""}.`;
+    const comparison = `${describe(current, baseline, units, change)}${sinceText ?? " in the previous session of this exercise"}${clauses.length ? `; ${clauses.join("; ")}` : ""}.`;
     const bestRepsUp = current.kind === "bodyweight" && baseline.kind === "bodyweight" && current.bestReps > baseline.bestReps;
     const achieved = current.kind === "pace" ? change >= 0.025 : change >= SAME_E1RM || bestRepsUp;
     if (achieved) add("achievements", comparison);
@@ -570,7 +612,7 @@ export function generateWorkoutReport(
       trend: trend ? totalChange > 0 ? "up" : "down" : null,
       noteworthy: trend || change <= -0.05,
       fact: trend ? trendFact
-        : `${metric} ${format(values[0], units)} vs ${format(values[1], units)} in the previous comparable session.${change <= -0.05 ? " A lower result this time, not an established trend." : ""}`,
+        : `${metric} ${format(values[0], units)} vs ${format(values[1], units)} ${lastEver ? `in your last session on ${prDate(lastEver.start, workout.start_time)} (${ageLabel(lastEver.start, workout.start_time)})` : "in the previous comparable session"}.${change <= -0.05 ? " A lower result this time, not an established trend." : ""}`,
     };
     if (trend) {
       add("patterns", trendFact);
@@ -607,7 +649,6 @@ export function renderWorkoutReport(report: WorkoutReport, debrief: WorkoutDebri
     "### Your workout, in perspective",
     markdownText(debrief.takeaway),
     ...(debrief.observations.length ? [debrief.observations.map((fact) => `- ${markdownText(fact)}`).join("\n")] : []),
-    markdownText(debrief.coverage),
     ...(debrief.narration === "unavailable"
       ? ["AI introduction unavailable. This debrief uses the recorded comparisons."] : []),
     ...(debrief.question ? ["### A quick check-in", markdownText(debrief.question),
