@@ -649,7 +649,6 @@ export function renderWorkoutReport(report: WorkoutReport, debrief: WorkoutDebri
     "### Your workout, in perspective",
     markdownText(debrief.takeaway),
     ...(debrief.observations.length ? [debrief.observations.map((fact) => `- ${markdownText(fact)}`).join("\n")] : []),
-    markdownText(debrief.coverage),
     ...(debrief.narration === "unavailable"
       ? ["AI introduction unavailable. This debrief uses the recorded comparisons."] : []),
     ...(debrief.question ? ["### A quick check-in", markdownText(debrief.question),

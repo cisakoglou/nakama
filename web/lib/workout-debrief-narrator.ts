@@ -35,7 +35,7 @@ export async function narrateWorkoutDebrief(report: WorkoutReport): Promise<Work
       system: SYSTEM,
       prompt: JSON.stringify({
         assessment: debrief.assessment, factualTakeaway: debrief.takeaway,
-        coverage: debrief.coverage, observations: debrief.observations,
+        observations: debrief.observations,
       }),
       output: Output.object({ schema: introductionSchema }),
       maxOutputTokens: 350, maxRetries: 0, abortSignal: AbortSignal.timeout(8_000),

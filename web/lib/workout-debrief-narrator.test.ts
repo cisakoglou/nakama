@@ -47,7 +47,7 @@ describe("bounded AI workout introduction", () => {
     expect(await narrateWorkoutDebrief(report())).toMatchObject({ narration: "ai", takeaway });
   });
 
-  it("adds only the opening and preserves deterministic assessment, evidence, coverage and question", async () => {
+  it("adds only the opening and preserves deterministic assessment, evidence and question", async () => {
     const factual = report();
     const result = await narrateWorkoutDebrief(factual);
     expect(result).toEqual({ ...createWorkoutDebrief(factual), takeaway, narration: "ai" });

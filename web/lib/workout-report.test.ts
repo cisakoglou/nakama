@@ -53,7 +53,7 @@ describe("overall workout debrief", () => {
     expect(rendered.indexOf("Your workout, in perspective")).toBeLessThan(rendered.indexOf("### Rows"));
     expect(rendered.indexOf("A quick check-in")).toBeLessThan(rendered.indexOf("### Exercise details"));
     expect(rendered).toContain("Reply in this chat if you like.");
-    expect(rendered).toContain("3 of 3 exercise entries");
+    expect(rendered).not.toContain("exercise entries have comparable");
     expect(rendered).toContain("```nakama-chart");
   });
 
@@ -95,21 +95,18 @@ describe("overall workout debrief", () => {
     const old = { ...workout(1, [named("Press", 40)]), start_time: "2025-01-01T10:00:00Z", end_time: "2025-01-01T11:00:00Z" };
     const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Press", 50)]), [old]));
     expect(overall.assessment).toBe("progressing");
-    expect(overall.coverage).toContain("1 of 1");
     expect(overall.observations[0]).toContain("New PR");
     expect(overall.question).toContain("new recorded best");
   });
 
-  it("states partial, missing and unsupported coverage rather than rating the whole session", () => {
+  it("handles partial, missing and unsupported data rather than rating the whole session", () => {
     const current = [named("Press", 50), named("New exercise", 60)];
-    expect(debrief(current, [named("Press", 50)]).coverage).toContain("1 of 2");
     const first = createWorkoutDebrief(generateWorkoutReport(workout(10, current), []));
     expect(first).toMatchObject({ assessment: "starting_point", observations: [], question: null });
     const sparse = workout(10, [{ title: "Unknown", exercise_template_id: "x", sets: [{ type: "normal" }] }]);
     expect(createWorkoutDebrief(generateWorkoutReport(sparse, [])).assessment).toBe("limited_data");
     const duplicate = debrief([named("Press", 50), named("Press", 50)], [named("Press", 40)]);
     expect(duplicate.assessment).toBe("limited_data");
-    expect(duplicate.coverage).toContain("0 of 2");
   });
 
   it("uses the same fallback metric and display units as its underlying comparison", () => {

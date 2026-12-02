@@ -4,7 +4,6 @@ export type WorkoutDebrief = {
   assessment: "starting_point" | "limited_data" | "progressing" | "mixed" | "steady" | "lower_today" | "repeated_dip";
   takeaway: string;
   observations: string[];
-  coverage: string;
   question: string | null;
   narration: "facts" | "ai" | "unavailable";
 };
@@ -51,6 +50,5 @@ export function createWorkoutDebrief(report: WorkoutReport): WorkoutDebrief {
 
   return {
     assessment, takeaway: TAKEAWAYS[assessment], observations, question, narration: "facts",
-    coverage: `${compared.length} of ${report.exercises.length} exercise entries have comparable working-set results from earlier sessions. These are exercise-level comparisons, not a score for the whole workout.`,
   };
 }
