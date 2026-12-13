@@ -13,14 +13,14 @@ import { ReportNotifications } from "@/components/report-notifications";
 import { ChatPanel } from "@/components/chat-panel";
 import { ThemeSettings } from "@/components/theme-settings";
 import { InstallAppSettings } from "@/components/install-app";
-import { readApiResponse } from "@/lib/api-response";
+import { errorMessage, readApiResponse } from "@/lib/api-response";
 import { readOAuthReturn, withoutOAuthParams, type OAuthReturn } from "@/lib/hevy-connect-client";
 import { browserPushSubscription, releasePushSubscription } from "@/lib/push-client";
 import {
   accountSchema, EQUIPMENT_LABELS, EXPERIENCE_LABELS, GOAL_LABELS, type Account,
 } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
-import { accountSnapshot, clearSnapshots } from "@/lib/app-snapshot";
+import { accountSnapshot, clearSavedChats, clearSnapshots } from "@/lib/app-snapshot";
 
 type Screen =
   | { kind: "loading" }
@@ -54,6 +54,7 @@ export default function Home() {
   function forgetSnapshots() {
     try { clearSnapshots(window.localStorage); }
     catch (error) { if (!(error instanceof Error)) throw error; }
+    void clearSavedChats();
   }
 
   // Coming back from Hevy: read the hint once, clean the URL, and show the settings screen with the real reloaded state.
@@ -111,12 +112,19 @@ export default function Home() {
         if (!(error instanceof Error)) throw error;
         // Offline or a brief outage on reopen: keep showing the saved space rather than an error page.
         if (reload === 0 && fromSnapshot.current) return;
-        setScreen({ kind: "error", message: error.message });
+        setScreen({ kind: "error", message: errorMessage(error, "You're offline. Nakama will open when you're back online.") });
       }
     }
     void loadAccount();
     return () => controller.abort();
   }, [reload]);
+
+  useEffect(() => {
+    if (screen.kind !== "error") return;
+    const online = () => reloadAccount();
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, [screen.kind]);
 
   useEffect(() => {
     if (screen.kind === "loading" || screen.kind === "error") return;

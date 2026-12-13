@@ -11,7 +11,7 @@ import { TrainingLoader } from "@/components/training-loader";
 import { ConversationChat } from "@/components/conversation-chat";
 import { ConversationPreview } from "@/components/conversation-preview";
 import { InstallBanner } from "@/components/install-app";
-import { readApiResponse } from "@/lib/api-response";
+import { errorMessage, readApiResponse } from "@/lib/api-response";
 import { chatRecovery } from "@/lib/chat-recovery";
 import { spaceSnapshot } from "@/lib/app-snapshot";
 import type { Units } from "@/lib/routine-preview";
@@ -24,6 +24,27 @@ import {
 } from "@/lib/conversation-types";
 
 type ListKind = "chats" | "reports";
+
+const LINK_OFFLINE = "You're offline. This chat will open when you're back online.";
+
+class ConversationMissing extends Error {}
+
+// `saved` is true when the service worker answered with the copy it saved when the notification arrived.
+async function fetchConversation(id: string) {
+  const response = await fetch(`/api/conversations/${id}`, { cache: "no-store" });
+  const saved = response.headers.get("X-Nakama-Saved-Copy") === "1";
+  try {
+    const { conversation } = await readApiResponse(response, conversationResponseSchema);
+    return { conversation, saved };
+  } catch (error) {
+    if (response.status === 404 && error instanceof Error) throw new ConversationMissing(error.message);
+    throw error;
+  }
+}
+
+function forgetChatLink() {
+  if (chatDeepLink(window.location.search)) window.history.replaceState(window.history.state, "", withoutChatParam(window.location.href));
+}
 
 export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, userId, units }: {
   onSettings: () => void; onSignOut: () => void; signingOut: boolean; accountError: string | null; userId: string; units: Units;
@@ -60,6 +81,9 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
   const [page, setPage] = useState<Record<ListKind, number>>({ chats: 0, reports: 0 });
   const [error, setError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
+  // Id of the open chat when it is the offline copy rather than the live one.
+  const [savedCopy, setSavedCopy] = useState<string | null>(null);
+  const retryOnline = useRef<() => void>(() => {});
   const shell = useRef<HTMLElement>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -178,20 +202,41 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
 
   useEffect(() => {
     let disposed = false;
-    async function load() {
+    // Offline with a notification link: the space snapshot was skipped above, so show it now.
+    function restoreSnapshot() {
       try {
-        const link = chatDeepLink(window.location.search);
-        if (link) window.history.replaceState(window.history.state, "", withoutChatParam(window.location.href));
-        const lists = await listBoth();
-        const rows = mergeLatest(lists.chats, lists.reports);
-        if (disposed) return;
-        let stored: string | null = null;
-        try { stored = reportsSeenStore(window.localStorage, userId).get(); }
-        catch (error) { if (!(error instanceof Error)) throw error; }
-        // First visit on this device: existing reports count as seen.
+        const snapshot = spaceSnapshot(window.localStorage, userId).get();
+        const stored = reportsSeenStore(window.localStorage, userId).get();
         if (stored) { seenRef.current = stored; setSeenAt(stored); }
-        else markSeen(latestCreatedAt(lists.reports, null) ?? new Date().toISOString());
-        lastRefresh.current = Date.now();
+        if (!snapshot) return;
+        setChatList(snapshot.chats);
+        setConversations(snapshot.reports);
+        setActive((current) => current ?? snapshot.active);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+      }
+    }
+    async function load() {
+      const link = chatDeepLink(window.location.search);
+      let listsFailed = false;
+      try {
+        let lists: Awaited<ReturnType<typeof listBoth>> | null = null;
+        try { lists = await listBoth(); }
+        catch (error) {
+          if (!(error instanceof Error) || !link) throw error;
+          listsFailed = true;
+        }
+        if (disposed) return;
+        const rows = lists ? mergeLatest(lists.chats, lists.reports) : [];
+        if (lists) {
+          let stored: string | null = null;
+          try { stored = reportsSeenStore(window.localStorage, userId).get(); }
+          catch (error) { if (!(error instanceof Error)) throw error; }
+          // First visit on this device: existing reports count as seen.
+          if (stored) { seenRef.current = stored; setSeenAt(stored); }
+          else markSeen(latestCreatedAt(lists.reports, null) ?? new Date().toISOString());
+          lastRefresh.current = Date.now();
+        }
         let selected = rows[0]?.id;
         try { selected = chatRecovery(window.localStorage, userId).active() ?? selected; }
         catch (error) {
@@ -200,22 +245,28 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
         }
         selected = link ?? selected;
         if (selected) {
-          let response = await fetch(`/api/conversations/${selected}`, { cache: "no-store" });
-          if (response.status === 404 && rows[0] && selected !== rows[0].id) {
-            response = await fetch(`/api/conversations/${rows[0].id}`, { cache: "no-store" });
+          let result;
+          try { result = await fetchConversation(selected); }
+          catch (error) {
+            if (!(error instanceof ConversationMissing) || !rows[0] || selected === rows[0].id) throw error;
+            result = await fetchConversation(rows[0].id);
           }
-          const result = await readApiResponse(response, conversationResponseSchema);
           if (!disposed) {
             setActive(result.conversation);
+            setSavedCopy(result.saved ? result.conversation.id : null);
             remember(result.conversation.id);
+            if (link) forgetChatLink();
           }
+          if (listsFailed && !disposed) restoreSnapshot();
         } else {
           setActive(null);
           setShowHistory(true);
         }
       } catch (error) {
         if (!(error instanceof Error)) throw error;
-        if (!disposed) setError(error.message);
+        if (disposed) return;
+        if (listsFailed) restoreSnapshot();
+        setError(errorMessage(error, link ? LINK_OFFLINE : undefined));
       } finally { if (!disposed) { setLoading(false); setRefreshing(false); } }
     }
     void load();
@@ -236,9 +287,14 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     }
   }, []);
   useEffect(() => {
-    const onVisible = () => { void refresh(); };
+    const onVisible = () => {
+      void refresh();
+      if (document.visibilityState === "visible" && navigator.onLine) retryOnline.current();
+    };
+    const onOnline = () => { void refresh(true); retryOnline.current(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onOnline);
     const onMessage = (event: MessageEvent) => {
       const data: unknown = event.data;
       if (typeof data !== "object" || data === null || (data as { type?: unknown }).type !== "nakama:open-chat") return;
@@ -251,6 +307,7 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onOnline);
       navigator.serviceWorker?.removeEventListener("message", onMessage);
     };
   }, [refresh]);
@@ -281,21 +338,25 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
       await operation();
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      setError(error.message);
+      setError(errorMessage(error, chatDeepLink(window.location.search) ? LINK_OFFLINE : undefined));
     } finally { action.current = false; setActing(false); }
   }
 
   async function open(id: string) {
-    const { conversation } = await readApiResponse(await fetch(`/api/conversations/${id}`, { cache: "no-store" }), conversationResponseSchema);
+    const { conversation, saved } = await fetchConversation(id);
     setActive(conversation);
+    setSavedCopy(saved ? conversation.id : null);
     setOpened((value) => value + 1);
     setShowHistory(false);
     remember(id);
+    forgetChatLink();
   }
 
   async function create() {
     const { conversation } = await readApiResponse(await fetch("/api/conversations", { method: "POST" }), conversationResponseSchema);
     setActive(conversation);
+    setSavedCopy(null);
+    forgetChatLink();
     setOpened((value) => value + 1);
     setShowHistory(false);
     remember(conversation.id);
@@ -343,7 +404,7 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     searchReload();
     void listBoth().catch((error: unknown) => {
       if (!(error instanceof Error)) throw error;
-      setError(error.message);
+      setError(errorMessage(error));
     });
     const id = activeId.current;
     if (!id) return;
@@ -371,11 +432,35 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
       setOpened((value) => value + 1);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      setError(error.message);
+      setError(errorMessage(error));
     }
   }, []);
   const disabled = busy || acting || loading || refreshing;
-  openFromNotification.current = (id) => { void run(() => open(id)); };
+  openFromNotification.current = (id) => {
+    // Kept in the address until it opens, so an offline tap is retried once the connection is back.
+    const url = new URL(window.location.href);
+    url.searchParams.set("chat", id);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    void run(() => open(id));
+  };
+  retryOnline.current = () => {
+    const link = chatDeepLink(window.location.search);
+    if (link) { void run(() => open(link)); return; }
+    if (active && savedCopy === active.id) {
+      const { id, revision } = active;
+      // Swap the offline copy for the live chat only if it changed and nothing is being sent.
+      void fetchConversation(id).then(({ conversation, saved }) => {
+        if (saved || activeId.current !== id) return;
+        setSavedCopy(null);
+        if (conversation.revision !== revision && !busy && !action.current) {
+          setActive(conversation);
+          setOpened((value) => value + 1);
+        }
+      }).catch((error: unknown) => { if (!(error instanceof Error)) throw error; });
+      return;
+    }
+    if (error) void run(async () => { await listBoth(); });
+  };
   const newReports = newReportIds(conversations, seenAt, active?.id ?? null);
   const latestReport = conversations.find((chat) => newReports.has(chat.id));
   const kind: ListKind = openList ?? "chats";
@@ -450,6 +535,8 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
         </nav>}
       </header>
       {(error || accountError || storageError) && <p role="alert" className="shrink-0 bg-error-soft p-4 text-sm text-on-error-soft">{error ?? accountError ?? storageError}</p>}
+      {savedCopy && savedCopy === active?.id && !error && <p role="status" className="shrink-0 border-b border-line bg-brand-soft px-4 py-2 text-sm">
+        You&apos;re offline. This is the copy saved when it arrived; it updates when you&apos;re back online.</p>}
       {!showHistory && <InstallBanner />}
       {latestReport && !showHistory && <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-brand-soft px-4 py-2 text-sm">
         <span className="min-w-0 flex-1 truncate">New workout report: {latestReport.title.replace(/^Workout report:\s*/, "")}</span>
