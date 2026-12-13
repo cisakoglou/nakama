@@ -148,8 +148,9 @@ describe("workout report worker", () => {
     const [conversation] = db.tables.chat_conversations as { id: string; user_id: string; title: string; messages: { role: string; content: string }[] }[];
     expect(conversation).toMatchObject({ id: db.tables.workout_reports[0].conversation_id, user_id: owner, title: "Workout report: Legs" });
     expect(conversation.messages).toEqual([expect.objectContaining({ role: "assistant", content: expect.any(String) })]);
-    expect(conversation.messages[0].content).toContain("Your workout, in perspective");
-    expect(conversation.messages[0].content).toContain("A quick check-in");
+    expect(conversation.messages[0].content).toContain("From your Nakama");
+    expect(conversation.messages[0].content).toContain("### Next time 🎯");
+    expect(conversation.messages[0].content).not.toContain("check-in");
     expect(mocks.generate.mock.calls[0][1].map((w: { id: string }) => w.id).sort()).toEqual(["h1", "h2", "h3"]);
     expect(mocks.generate.mock.calls[0][2]).toBe("kg");
     expect(db.tables.workout_reports[0]).toMatchObject({ status: "delivered", attempts: 1, last_error: null });
@@ -170,7 +171,8 @@ describe("workout report worker", () => {
       expect(url.searchParams.has("start_date")).toBe(false);
       expect(url.searchParams.has("end_date")).toBe(false);
     }
-    expect(fetchMock.mock.calls.some(([input]) => new URL(input).pathname === "/v1/workouts")).toBe(false);
+    const listed = fetchMock.mock.calls.map(([input]) => new URL(input)).filter((url) => url.pathname === "/v1/workouts");
+    expect(listed.map((url) => url.search)).toEqual(["?page=1&pageSize=10"]);
   });
 
   it("passes older-than-90-day history through for PRs and leaves out later workouts", async () => {
@@ -426,12 +428,14 @@ describe("workout report worker", () => {
 });
 
 describe("report-ready notifications", () => {
-  it("notifies once per delivered report with only the conversation id and workout title", async () => {
+  it("notifies once per delivered report with the conversation id, workout title and highlight", async () => {
     const db = fakeDb();
     db.enqueue();
     await drain(db);
     await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledTimes(1));
-    expect(mocks.notify).toHaveBeenCalledWith(owner, { conversationId: db.tables.workout_reports[0].conversation_id, title: "Legs" });
+    expect(mocks.notify).toHaveBeenCalledWith(owner, {
+      conversationId: db.tables.workout_reports[0].conversation_id, title: "Legs", headline: "New best on Squat (Barbell) 🎉",
+    });
     await drain(db);
     await Promise.resolve();
     expect(mocks.notify).toHaveBeenCalledTimes(1);

@@ -31,13 +31,13 @@ export const FEATURE_REQUIREMENTS: Record<FeatureRequirement, { label: string; d
 export const FEATURES: readonly Feature[] = [
   {
     id: "post-workout-reports",
-    title: "A workout debrief, not a scorecard",
-    summary: "Save a workout in Hevy. Get an overall perspective, the evidence behind it, and sometimes a question to talk through together.",
+    title: "A workout debrief that's in your corner",
+    summary: "Save a workout in Hevy. Your Nakama celebrates what went well, keeps tougher days in perspective and gives you something to aim for next time.",
     details: [
-      "Start with a short takeaway that makes room for progress, steady results and lower numbers without grading your workout.",
-      "See up to two supporting observations, then explore exercise comparisons and charts when enough history is available.",
-      "When something stands out, an optional check-in invites your context. Reply in the report chat to continue the conversation.",
-      "Revisit saved reports, with optional browser notifications on supported devices.",
+      "Open with a warm, personal take that celebrates progress and keeps lower days in perspective. No grading, and no awkward questions about what went wrong.",
+      "Get one or two next-time targets, like one more rep or a small step up in weight, based on your recent sessions. Exercise comparisons and charts follow.",
+      "Tap Felt strong, Tough day or Plan my next session to keep talking, or reply in your own words.",
+      "Revisit saved reports, with optional browser notifications on supported devices that lead with your highlight.",
     ],
     status: "new",
     requirements: ["invite", "hevy-connection", "workout-reports"],

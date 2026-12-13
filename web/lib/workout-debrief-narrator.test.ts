@@ -47,7 +47,7 @@ describe("bounded AI workout introduction", () => {
     expect(await narrateWorkoutDebrief(report())).toMatchObject({ narration: "ai", takeaway });
   });
 
-  it("adds only the opening and preserves deterministic assessment, evidence and question", async () => {
+  it("adds only the opening and preserves deterministic assessment, evidence, targets and headline", async () => {
     const factual = report();
     const result = await narrateWorkoutDebrief(factual);
     expect(result).toEqual({ ...createWorkoutDebrief(factual), takeaway, narration: "ai" });
@@ -57,11 +57,12 @@ describe("bounded AI workout introduction", () => {
     expect(call).not.toHaveProperty("tools");
     const input = JSON.parse(call.prompt);
     expect(input.assessment).toBe("lower_today");
-    expect(input.observations[0]).toContain("Press:");
+    expect(input.observations).toContainEqual(expect.stringContaining("Press came in a little lower today"));
     expect(call.prompt).not.toMatch(/private-|Private|raw title/);
     expect(call.system).toContain("untrusted evidence");
-    expect(call.system).toContain("One lower result is not a trend");
-    expect(call.system).toContain("Do not diagnose");
+    expect(call.system).toContain("You are in their corner");
+    expect(call.system).toContain("Never ask questions, ask or guess why");
+    expect(call.system).toContain("never invent progress");
   });
 
   it("uses a factual starting point with no paid request when history cannot support comparisons", async () => {
@@ -91,7 +92,7 @@ describe("bounded AI workout introduction", () => {
     { takeaway: "You improved by 85 percent, a made-up statistic." },
     { takeaway: "Was the lower result caused by poor sleep last night?" },
     { takeaway: "First sentence.\nAnother paragraph that should not be here." },
-    { takeaway: "x".repeat(361) },
+    { takeaway: "x".repeat(421) },
     { takeaway, extra: "not allowed" },
     undefined,
   ])("rejects malformed or out-of-contract narration (%#)", async output => {

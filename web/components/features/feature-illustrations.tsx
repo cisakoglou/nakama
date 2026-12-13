@@ -22,9 +22,9 @@ function WorkoutReport() {
     <div className="fx-window fx-report-example">
       <div className="fx-window-bar"><span>Push Day · Example report</span><BrandMark className="fx-message-mark" /></div>
       <div>
-        <p className="eyebrow">Your workout, in perspective</p>
-        <p className="fx-report-title">Progress, with room for context.</p>
-        <p className="fx-muted">Bench press moved up while overhead press was lower today. That is a mixed picture, not a verdict on your session.</p>
+        <p className="eyebrow">From your Nakama</p>
+        <p className="fx-report-title">Some real wins in there today 💪</p>
+        <p className="fx-muted">That bench press is really moving. Not everything has to go up every session, and you put the work in where it counts.</p>
       </div>
       <div>
         <p className="eyebrow">What went well</p>
@@ -37,9 +37,9 @@ function WorkoutReport() {
         <ReportChart text={JSON.stringify(chart)} />
       </div>
       <div className="fx-report-watch">
-        <p className="eyebrow">A quick check-in</p>
-        <p>Was the lower result on overhead press planned, or did it feel harder than usual?</p>
-        <p className="fx-muted">Reply in your report chat if you like.</p>
+        <p className="eyebrow">Next time 🎯</p>
+        <p>Bench press: try 62.5 kg × 9 on your top set.</p>
+        <p className="fx-muted">Felt strong 💪 · Tough day 😮‍💨 · Plan my next session</p>
       </div>
     </div>
   );

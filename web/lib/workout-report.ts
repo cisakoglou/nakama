@@ -132,6 +132,15 @@ export type ChartSeries = {
 /** Payload of a `nakama-chart` block (see CHART-CONTRACT.md). */
 export type ChartData = { v: 2; exercise_template_id: string; title: string; current_date: string; series: ChartSeries[] };
 
+export type Consistency = {
+  /** Sessions in this workout's calendar week, including this one. */
+  sessionsThisWeek: number;
+  /** Consecutive calendar weeks with at least one session, ending with this week. */
+  weekStreak: number;
+  /** Whole days since the previous session, or null when there is none. */
+  daysSinceLast: number | null;
+};
+
 export type ExerciseReport = {
   name: string;
   supported: boolean;
@@ -144,6 +153,8 @@ export type ExerciseReport = {
   };
   /** This session's own numbers (also the first entry of `lines`). */
   stats?: string;
+  /** A small, achievable target for the next session of this exercise, without the exercise name. */
+  next?: string;
   /** Plain-text facts for this exercise, without the exercise name prefix. */
   lines: string[];
   chart?: ChartData;
@@ -153,6 +164,10 @@ export type WorkoutReport = {
   workoutId: string;
   title: string;
   summary: string;
+  /** Normal working sets logged in this workout. */
+  workingSets: number;
+  /** Training rhythm around this workout, using Monday-to-Sunday UTC weeks. */
+  consistency: Consistency;
   exercises: ExerciseReport[];
   /** All-time PR lines (also shown first under their exercise). */
   prs: string[];
@@ -414,12 +429,59 @@ function statsLine(current: Summary, units: Units) {
   return `Top set ${w(current.topWeight)} × ${current.topReps}${current.e1rm !== null ? ` · estimated 1RM ${w(current.e1rm)}` : ""} · volume ${w(current.volume)} ${sets(current.sets)}`;
 }
 
+/**
+ * Double progression from the top set: one more rep, or the next weight up once reps reach 10.
+ * After a lower session the target is simply the previous comparable result.
+ */
+function nextTarget(current: Summary, baseline: Summary, lower: boolean, units: Units) {
+  const w = (kg: number) => `${number(units === "lb" ? kg * KG_TO_LB : kg)} ${units}`;
+  if (current.kind === "strength" && baseline.kind === "strength") {
+    if (lower) return baseline.topWeight > 0 ? `aim for ${w(baseline.topWeight)} × ${baseline.topReps} again on your top set` : undefined;
+    if (current.topWeight <= 0) return undefined;
+    if (current.topReps < 10) return `try ${w(current.topWeight)} × ${current.topReps + 1} on your top set`;
+    // Plate and dumbbell steps depend on the equipment, so the next weight is left to the reader.
+    return `step up from ${w(current.topWeight)} and aim for ${current.topReps - 2} reps on your top set`;
+  }
+  if (current.kind === "bodyweight" && baseline.kind === "bodyweight") {
+    return lower ? `aim for ${baseline.bestReps} reps in your best set again` : `go for ${current.bestReps + 1} reps in your best set`;
+  }
+  if (current.kind === "hold" && baseline.kind === "hold") {
+    return lower ? `aim to hold ${formatDuration(baseline.longest)} again` : `try holding ${formatDuration(current.longest + 5)}`;
+  }
+  return undefined;
+}
+
 /** "4 months ago" style age of an earlier session, from the workout's own timestamps. */
 function ageLabel(earlierIso: string, currentIso: string) {
   const days = Math.max(0, Math.floor((Date.parse(currentIso) - Date.parse(earlierIso)) / 86_400_000));
   if (days < 60) return days === 1 ? "1 day ago" : `${days} days ago`;
   if (days < 730) return `${Math.round(days / 30.4)} months ago`;
   return `${Math.round(days / 365.25)} years ago`;
+}
+
+const DAY_MS = 86_400_000;
+// 1970-01-05 was the first Monday after the Unix epoch.
+const weekOf = (ms: number) => Math.floor((ms - 4 * DAY_MS) / (7 * DAY_MS));
+
+function consistency(workout: HevyWorkout, sessions: { id: string; start_time: string }[]): Consistency {
+  const start = Date.parse(workout.start_time);
+  const seen = new Set([workout.id]);
+  const earlier: number[] = [];
+  for (const session of sessions) {
+    const time = Date.parse(session.start_time);
+    if (seen.has(session.id) || !(time < start)) continue;
+    seen.add(session.id);
+    earlier.push(time);
+  }
+  const week = weekOf(start);
+  const weeks = new Set([week, ...earlier.map(weekOf)]);
+  let weekStreak = 0;
+  while (weeks.has(week - weekStreak)) weekStreak++;
+  return {
+    sessionsThisWeek: 1 + earlier.filter((time) => weekOf(time) === week).length,
+    weekStreak,
+    daysSinceLast: earlier.length ? Math.floor((start - Math.max(...earlier)) / DAY_MS) : null,
+  };
 }
 
 function recentHistory(workout: HevyWorkout, history: HevyWorkout[]) {
@@ -491,12 +553,16 @@ export function generateWorkoutReport(
   workout: HevyWorkout,
   history: HevyWorkout[],
   units: Units = "kg",
+  /** Other recent sessions (any exercises) used only for training-rhythm facts. */
+  recentSessions: { id: string; start_time: string }[] = [],
 ): WorkoutReport {
   const normalSets = workout.exercises.reduce((total, exercise) => total + workingSets(exercise).length, 0);
   const report: WorkoutReport = {
     workoutId: workout.id,
     title: label(workout.title) || "Workout",
     summary: `Logged ${workout.exercises.length} ${workout.exercises.length === 1 ? "exercise" : "exercises"} and ${normalSets} normal working ${normalSets === 1 ? "set" : "sets"}.`,
+    workingSets: normalSets,
+    consistency: consistency(workout, [...history, ...recentSessions]),
     exercises: [],
     prs: [],
     achievements: [],
@@ -614,6 +680,7 @@ export function generateWorkoutReport(
       fact: trend ? trendFact
         : `${metric} ${format(values[0], units)} vs ${format(values[1], units)} ${lastEver ? `in your last session on ${prDate(lastEver.start, workout.start_time)} (${ageLabel(lastEver.start, workout.start_time)})` : "in the previous comparable session"}.${change <= -0.05 ? " A lower result this time, not an established trend." : ""}`,
     };
+    entry.next = nextTarget(current, baseline, entry.comparison.direction === "down", units);
     if (trend) {
       add("patterns", trendFact);
     } else if (change > -0.05 || bestRepsUp) {
@@ -646,13 +713,13 @@ function chartBlock(chart: ChartData) {
 export function renderWorkoutReport(report: WorkoutReport, debrief: WorkoutDebrief = createWorkoutDebrief(report)): string {
   const head = [
     `## ${markdownText(label(report.title))}`,
-    "### Your workout, in perspective",
+    "### From your Nakama",
     markdownText(debrief.takeaway),
     ...(debrief.observations.length ? [debrief.observations.map((fact) => `- ${markdownText(fact)}`).join("\n")] : []),
     ...(debrief.narration === "unavailable"
       ? ["AI introduction unavailable. This debrief uses the recorded comparisons."] : []),
-    ...(debrief.question ? ["### A quick check-in", markdownText(debrief.question),
-      "Reply in this chat if you like. Your context can help us talk through the numbers."] : []),
+    ...(debrief.next.length ? ["### Next time 🎯", debrief.next.map((target) => `- ${markdownText(target)}`).join("\n"),
+      "Just a suggestion. Go by how you feel on the day."] : []),
     "### Exercise details",
     markdownText(report.summary),
   ];

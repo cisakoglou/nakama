@@ -74,6 +74,11 @@ describe("report notifications", () => {
     expect(JSON.parse(state.send.mock.calls[0][1])).toEqual({ kind: "answer", conversationId, title: "Plan my week" });
   });
 
+  it("adds the report highlight so the notification can lead with it", async () => {
+    await notifyReportReady(userId, { conversationId, title: "Legs", headline: "New best on Squat 🎉" });
+    expect(JSON.parse(state.send.mock.calls[0][1])).toEqual({ conversationId, title: "Legs", headline: "New best on Squat 🎉" });
+  });
+
   it("sends only the conversation id and title, signed with the VAPID key and collapsed per report", async () => {
     expect(await notifyReportReady(userId, { conversationId, title: "Legs" })).toEqual({ sent: 1, removed: 0, failed: 0 });
     const [target, body, options] = state.send.mock.calls[0];

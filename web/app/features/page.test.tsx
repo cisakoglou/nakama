@@ -60,8 +60,9 @@ describe("public features page", () => {
   });
 
   it("shows a debrief and optional conversation without making Pro a blanket requirement", () => {
-    expect(html).toContain("A workout debrief, not a scorecard");
-    expect(html).toContain("A quick check-in");
+    expect(html).toContain("A workout debrief that");
+    expect(html).toContain("Next time 🎯");
+    expect(html).not.toContain("A quick check-in");
     expect(html).toContain("approve Nakama on Hevy");
     expect(html).toContain("without raw notes or credentials");
     expect(html).toContain("Future automatic reports do not yet remember your answers");

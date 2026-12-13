@@ -198,6 +198,7 @@ describe("server-side credentials and rotating refresh", () => {
           });
         }
         if (url.pathname === "/v1/exercise_history/BENCH") return Response.json({ exercise_history: [] });
+        if (url.pathname === "/v1/workouts") return Response.json({ workouts: [] });
       }
       if (url.host === "reports.test") {
         if (url.pathname.endsWith("/rpc/claim_next_workout_report")) {
@@ -221,7 +222,7 @@ describe("server-side credentials and rotating refresh", () => {
     const notify = vi.fn().mockResolvedValue(null);
     expect(await drainWorkoutReports(reports, () => new Date(), notify)).toMatchObject({ delivered: 1, failed: 0 });
     expect(saved).toHaveLength(1);
-    expect(hevyHeaders).toEqual(["Bearer access-1", "Bearer access-2"]);
+    expect(hevyHeaders).toEqual(["Bearer access-1", "Bearer access-2", "Bearer access-2"]);
     expect(rotations).toBe(2);
     expect(connection).toMatchObject({ revision, token_version: 2 });
     const encrypted = connection?.encrypted_oauth;

@@ -79,6 +79,21 @@ async function exerciseHistory(hevy: HevyClient, workout: HevyWorkout) {
   return historyFromExerciseHistory(responses, workout.id).filter((past) => Date.parse(past.end_time) < start);
 }
 
+const recentWorkoutsSchema = z.object({
+  workouts: z.array(z.object({ id: z.string(), start_time: z.string() }).passthrough()),
+});
+
+/** Latest workouts of any kind, for training-rhythm facts. Optional: the report still works without them. */
+async function recentSessions(hevy: HevyClient) {
+  try {
+    const parsed = recentWorkoutsSchema.safeParse(await hevy.request("/workouts", { query: { page: 1, pageSize: 10 } }));
+    return parsed.success ? parsed.data.workouts : [];
+  } catch (error) {
+    if (error instanceof HevyConnectionChangedError) throw error;
+    return [];
+  }
+}
+
 function parseWorkout(value: unknown): HevyWorkout | null {
   const parsed = hevyWorkoutSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
@@ -137,7 +152,7 @@ export function workoutReportQueue(db: Db) {
 }
 
 type Queue = ReturnType<typeof workoutReportQueue>;
-type Outcome = { status: "delivered"; reason: null; title: string } | { status: "skipped"; reason: string }
+type Outcome = { status: "delivered"; reason: null; title: string; headline: string } | { status: "skipped"; reason: string }
   | { status: "failed"; reason: FailureCode; error: unknown };
 type Notify = (userId: string, payload: ReportReadyPayload) => Promise<unknown>;
 
@@ -182,13 +197,16 @@ async function processJob(queue: Queue, job: Job): Promise<Outcome> {
   if (!workout || workout.id !== job.workout_id) return { status: "failed", reason: "invalid_workout", error: null };
 
   let content: string;
+  let headline: string;
   try {
     const units = await queue.units(job.user_id);
-    const history = await exerciseHistory(hevy, workout);
-    const report = generateWorkoutReport(workout, history, units);
+    const [history, recent] = await Promise.all([exerciseHistory(hevy, workout), recentSessions(hevy)]);
+    const report = generateWorkoutReport(workout, history, units, recent);
     const blockedBeforeNarration = await ineligible(queue, job);
     if (blockedBeforeNarration) return blockedBeforeNarration;
-    content = renderWorkoutReport(report, await narrateWorkoutDebrief(report));
+    const debrief = await narrateWorkoutDebrief(report);
+    content = renderWorkoutReport(report, debrief);
+    headline = debrief.headline;
   } catch (error) {
     if (error instanceof HevyConnectionChangedError) return { status: "skipped", reason: "connection_changed" };
     if (error instanceof HevyConnectionError) return { status: "failed", reason: "hevy_unavailable", error };
@@ -203,13 +221,13 @@ async function processJob(queue: Queue, job: Job): Promise<Outcome> {
     if (!(error instanceof WorkoutReportStorageError)) throw error;
     return { status: "failed", reason: "delivery_failed", error };
   }
-  return { status: "delivered", reason: null, title: workoutName(workout).slice(0, 80) };
+  return { status: "delivered", reason: null, title: workoutName(workout).slice(0, 80), headline };
 }
 
 // Fire-and-forget so a slow push service never delays other jobs; failures are logged only.
-function notifyInBackground(notify: Notify, job: Job, title: string) {
+function notifyInBackground(notify: Notify, job: Job, title: string, headline: string) {
   void Promise.resolve()
-    .then(() => notify(job.user_id, { conversationId: job.conversation_id, title }))
+    .then(() => notify(job.user_id, { conversationId: job.conversation_id, title, headline }))
     .catch((error: unknown) => {
       console.error("Workout report notification failed", { error: error instanceof Error ? error.message : "unknown" });
     });
@@ -232,7 +250,7 @@ export async function drainWorkoutReports(
     const context = { userId: job.user_id, workoutId: job.workout_id, attempt: job.attempts };
     if (outcome.status === "delivered") {
       console.info("Workout report delivered", context);
-      notifyInBackground(notify, job, outcome.title);
+      notifyInBackground(notify, job, outcome.title, outcome.headline);
       continue;
     }
     if (outcome.status === "skipped") {

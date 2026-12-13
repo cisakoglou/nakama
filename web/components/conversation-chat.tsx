@@ -18,6 +18,12 @@ import { TrainingLoader } from "@/components/training-loader";
 import { useChatDraft } from "@/components/use-chat-draft";
 import { isWorkoutReport } from "@/lib/report-notices";
 
+const REPORT_REPLIES = [
+  ["Felt strong 💪", "That one felt strong 💪"],
+  ["Tough day 😮‍💨", "Honestly, that was a tough day."],
+  ["Plan my next session", "Can you help me plan my next session based on this workout?"],
+] as const;
+
 // Browsers report a dropped connection (app suspended, network lost) as a TypeError from fetch or the body reader.
 function connectionLost(error: Error) {
   return error instanceof TypeError || error.name === "TypeError";
@@ -177,17 +183,22 @@ export function ConversationChat({ initial, userId, units, onSaved, onBusy, flus
     }
   }
 
-  async function send() {
-    if (busy || navigating || locked || !draft.ready || !draft.input.trim() || messages.length >= 39) return;
-    if (!navigator.onLine) { setQueued(true); return; }
+  async function send(reply?: string) {
+    const input = reply ?? draft.input;
+    if (busy || navigating || locked || !draft.ready || !input.trim() || messages.length >= 39) return;
+    if (!navigator.onLine) {
+      if (reply) draft.setInput(reply);
+      setQueued(true);
+      return;
+    }
     setQueued(false);
     cancelled.current = false;
     setSending(true);
     try {
       if (!await draft.flush() || cancelled.current) return;
       accepted.current = false;
-      submitted.current = draft.input;
-      const text = draft.input.trim();
+      submitted.current = input;
+      const text = input.trim();
       draft.setInput("");
       following.current = true;
       setShowLatest(false);
@@ -253,6 +264,11 @@ export function ConversationChat({ initial, userId, units, onSaved, onBusy, flus
           <ToolActivity parts={message.parts} busy={busy && message.id === latest?.id} disabled={busy || navigating}
             onApprove={(id, approved) => { void approve(id, approved); }} units={units} names={exerciseNames} routines={routines} />
         </div>)}
+        {isWorkoutReport(initial) && messages.length === 1 && !busy && !locked && !queued && !draft.input.trim() && draft.ready
+          && <div className="report-replies" role="group" aria-label="Quick replies">
+            {REPORT_REPLIES.map(([label, text]) => <button key={label} type="button" disabled={navigating}
+              onClick={() => { void send(text); }}>{label}</button>)}
+          </div>}
         {waitingForResponse && <TrainingLoader responding label="Getting into your question" />}
         {busy && hasResponseText && <p role="status" className="text-xs text-ink-muted">Response in progress<span className="stream-dot" aria-hidden="true"> ●</span></p>}
         {locked && <div role="status" className="text-sm text-ink-muted">
