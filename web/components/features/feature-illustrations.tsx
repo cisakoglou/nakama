@@ -64,8 +64,9 @@ function WriteApproval() {
       <div className="fx-approval">
         <p className="eyebrow">Your approval needed</p>
         <p className="fx-approval-title">Create routine: Upper A</p>
-        <p className="fx-muted">This will change your Hevy account. Review the proposed change before approving.</p>
-        <div className="fx-actions"><span className="fx-primary">Approve change</span><span className="fx-secondary">Decline</span></div>
+        <p className="fx-muted">Bench Press · 3 sets · 6–8 reps · Rest 2min</p>
+        <p className="fx-muted">Seated Cable Row · 3 sets · 10–12 reps · Rest 90s</p>
+        <div className="fx-actions"><span className="fx-primary">Save to Hevy</span><span className="fx-secondary">Decline</span></div>
       </div>
     </div>
   );

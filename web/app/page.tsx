@@ -150,7 +150,7 @@ export default function Home() {
       key={`${screen.account.user.id}:${screen.account.connection.revision}:${screen.account.profile.updated_at}`}
       onSettings={() => setShowSettings(true)} onSignOut={() => { void signOut(); }}
       signingOut={signingOut} accountError={actionError}
-      userId={screen.account.user.id}
+      userId={screen.account.user.id} units={screen.account.profile.units}
     />;
   }
 

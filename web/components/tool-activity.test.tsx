@@ -5,7 +5,7 @@ import type { UIMessage } from "ai";
 import { ToolActivity } from "./tool-activity";
 
 function render(parts: UIMessage["parts"], busy = false) {
-  return renderToStaticMarkup(<ToolActivity parts={parts} busy={busy} disabled={busy} onApprove={() => {}} />);
+  return renderToStaticMarkup(<ToolActivity parts={parts} busy={busy} disabled={busy} onApprove={() => {}} units="kg" />);
 }
 const completed = (id: string): UIMessage["parts"][number] => ({
   type: "dynamic-tool", toolName: "get-workouts", toolCallId: id,
@@ -38,4 +38,15 @@ describe("compact tool activity", () => {
     expect(html).not.toContain("In progress");
   });
   it("adds nothing to a text-only message", () => { expect(render([{ type: "text", text: "Hello" }])).toBe(""); });
+  it("previews a proposed routine like Hevy instead of raw JSON", () => {
+    const html = render([{
+      type: "dynamic-tool", toolName: "create-routine", toolCallId: "1", state: "approval-requested", approval: { id: "a" },
+      input: { routine: { title: "Upper A", exercises: [{ exercise_template_id: "BENCH", rest_seconds: 90, sets: [{ type: "normal", weight_kg: 60, reps: 8 }] }] } },
+    }]);
+    expect(html).toContain("Routine preview: Upper A");
+    expect(html).toContain("Rest timer: 1min 30s");
+    expect(html).toContain("Technical details");
+    expect(html).toContain("Save to Hevy");
+    expect(html).not.toContain("Review change details");
+  });
 });

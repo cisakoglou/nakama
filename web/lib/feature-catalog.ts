@@ -60,9 +60,10 @@ export const FEATURES: readonly Feature[] = [
   {
     id: "write-approval",
     title: "Improve your routine. Stay in control.",
-    summary: "Turn a conversation into a new or updated Hevy routine. You review and approve the proposed change before it runs.",
+    summary: "Turn a conversation into a new or updated Hevy routine. Preview it the way Hevy will show it, then approve before anything changes.",
     details: [
       "Build a routine around your goals and the equipment you have.",
+      "See exercises, sets, reps, weights in your units and rest timers before saving. Updates highlight new, changed and removed exercises.",
       "Approve or decline Hevy changes in chat. Nothing is changed without your go-ahead.",
     ],
     status: "available",
