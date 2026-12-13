@@ -16,6 +16,8 @@ import { getAppOrigin } from "@/lib/app-origin";
 import { ConversationError, conversationStore } from "@/lib/conversations";
 import { savedMessages } from "@/lib/conversation-types";
 import { conversationWriter } from "@/lib/conversation-stream";
+import { backgroundStream } from "@/lib/background-stream";
+import { notifyAnswerReady } from "@/lib/push";
 
 export const maxDuration = 120;
 export const runtime = "nodejs";
@@ -71,9 +73,11 @@ export async function POST(request: NextRequest) {
     const connection = await loadHevyCredentials(access.user.id);
     const store = conversationStore(access.session.client, access.user.id);
     const conversation = await store.load(parsed.data.conversationId);
-    const active = registerChat(access.user.id);
+    const active = registerChat(access.user.id, conversation.id);
     release = active.release;
-    const signal = AbortSignal.any([request.signal, active.controller.signal, AbortSignal.timeout(120_000)]);
+    // The client's request signal is deliberately excluded: closing or backgrounding the app must not stop the
+    // answer. Stopping goes through /api/chat/stop, which aborts this controller.
+    const signal = AbortSignal.any([active.controller.signal, AbortSignal.timeout(120_000)]);
     const hevy = await createHevyClient(access.user.id, signal);
     const close = async () => { active.release(); };
     const tools = createHevyTools(hevy, async () => {
@@ -127,27 +131,12 @@ export async function POST(request: NextRequest) {
         : "Your Nakama or chat saving stopped. Reopen this chat and check Hevy before continuing; do not repeat an uncertain write.",
     });
     if (!response.body) { await close(); throw new Error("Coaching stream body is missing"); }
-    const reader = response.body.getReader();
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        try {
-          const next = await reader.read();
-          if (next.done) {
-            await writer.finish(undefined, failed || signal.aborted);
-            await close();
-            controller.close();
-          }
-          else controller.enqueue(next.value);
-        } catch (error) {
-          try { await writer.finish(undefined, true); } finally { await close(); controller.error(error); }
-        }
-      },
-      async cancel() {
-        active.controller.abort();
-        try { await reader.cancel(); } finally {
-          try { await writer.finish(undefined, true); } finally { await close(); }
-        }
-      },
+    const stream = backgroundStream(response.body, async ({ failed: broken, detached }) => {
+      try { await writer.finish(undefined, failed || broken || signal.aborted); }
+      finally { await close(); }
+      if (detached && writer.outcome() === "ready" && !active.watched()) {
+        await notifyAnswerReady(access.user.id, { conversationId: conversation.id, title: claimed.title });
+      }
     });
     const headers = new Headers(response.headers);
     headers.set("X-Chat-Revision", String(claimed.revision));

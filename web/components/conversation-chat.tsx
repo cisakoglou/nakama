@@ -6,7 +6,10 @@ import {
 } from "ai";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { z } from "zod";
-import { conversationBusy, restoredMessages, type Conversation } from "@/lib/conversation-types";
+import {
+  conversationBusy, conversationResponseSchema, restoredMessages, type Conversation,
+} from "@/lib/conversation-types";
+import { readApiResponse } from "@/lib/api-response";
 import { BrandMark } from "@/components/brand-lockup";
 import { CoachingText } from "@/components/coaching-text";
 import { ToolActivity } from "@/components/tool-activity";
@@ -14,24 +17,35 @@ import { TrainingLoader } from "@/components/training-loader";
 import { useChatDraft } from "@/components/use-chat-draft";
 import { isWorkoutReport } from "@/lib/report-notices";
 
-export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, navigating, onReopen }: {
+// Browsers report a dropped connection (app suspended, network lost) as a TypeError from fetch or the body reader.
+function connectionLost(error: Error) {
+  return error instanceof TypeError || error.name === "TypeError";
+}
+
+export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, navigating, onReopen, onSettled, onResume }: {
   initial: Conversation; userId: string; onSaved: () => void;
   onBusy: (busy: boolean) => void; flushRef: MutableRefObject<() => Promise<boolean>>;
   navigating: boolean;
   onReopen: () => void;
+  /** The server-side answer this chat was showing has finished or stopped. */
+  onSettled: (conversation: Conversation) => void;
+  /** The live stream was lost; reload the saved chat, whose answer keeps going on the server. */
+  onResume: () => void;
 }) {
   const revision = useRef(initial.revision);
   const accepted = useRef(false);
   const submitted = useRef("");
   const cancelled = useRef(false);
   const [sending, setSending] = useState(false);
+  const [queued, setQueued] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [recovered] = useState(initial.messages.length > 0);
   const draftRef = useRef<ReturnType<typeof useChatDraft> | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(initial.messages.length !== 1 || !isWorkoutReport(initial));
   const [showLatest, setShowLatest] = useState(false);
-  const { messages, sendMessage, status, error, stop, addToolApprovalResponse } = useChat({
+  const { messages, setMessages, sendMessage, status, error, stop, addToolApprovalResponse } = useChat({
     id: initial.id,
     messages: restoredMessages(initial.messages),
     transport: new DefaultChatTransport({
@@ -57,8 +71,15 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
     }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: () => { onSaved(); },
-    onError: () => {
-      if (!accepted.current && submitted.current) draftRef.current?.setInput(submitted.current);
+    onError: (failure) => {
+      if (accepted.current && connectionLost(failure)) { onResume(); return; }
+      if (!accepted.current && submitted.current) {
+        const text = submitted.current;
+        draftRef.current?.setInput(text);
+        // The message was not accepted, so its bubble would otherwise be sent twice on retry.
+        setMessages((current) => current.at(-1)?.role === "user" ? current.slice(0, -1) : current);
+        if (connectionLost(failure) && !navigator.onLine) setQueued(true);
+      }
       onSaved();
     },
   });
@@ -66,9 +87,13 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
   const draft = useChatDraft(initial, userId, busy || navigating);
   draftRef.current = draft;
   const locked = conversationBusy(initial);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const callbacks = useRef({ onSettled, onResume, stop });
+  callbacks.current = { onSettled, onResume, stop };
   const latest = messages[messages.length - 1];
   const hasResponseText = latest?.role === "assistant" && latest.parts.some((part) => part.type === "text" && part.text.trim());
-  const waitingForResponse = busy && !hasResponseText;
+  const waitingForResponse = (busy || locked) && !hasResponseText;
   useEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy, onBusy]);
   useEffect(() => {
     flushRef.current = draft.flush;
@@ -88,8 +113,71 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
   }, []);
   useEffect(() => () => { void stop(); }, [stop]);
 
+  // The answer is being written on the server (this device left mid-answer, or another device asked):
+  // show its saved progress until it finishes.
+  useEffect(() => {
+    if (!locked) return;
+    let disposed = false;
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/conversations/${initial.id}`, { cache: "no-store" });
+        const { conversation } = await readApiResponse(response, conversationResponseSchema);
+        if (disposed) return;
+        if (!conversationBusy(conversation)) { callbacks.current.onSettled(conversation); return; }
+        setMessages(restoredMessages(conversation.messages));
+        timer = window.setTimeout(() => { void poll(); }, 1500);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        if (!disposed) timer = window.setTimeout(() => { void poll(); }, 5000);
+      }
+    };
+    timer = window.setTimeout(() => { void poll(); }, 1000);
+    return () => { disposed = true; window.clearTimeout(timer); };
+  }, [locked, initial.id, setMessages]);
+
+  // Back after a while with an answer still streaming: the connection may be stale, so follow the saved
+  // progress instead. The server keeps writing the answer either way.
+  useEffect(() => {
+    let hiddenAt = 0;
+    const change = () => {
+      if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+      if (!hiddenAt || Date.now() - hiddenAt < 3000 || !busyRef.current || !accepted.current) return;
+      void callbacks.current.stop();
+      callbacks.current.onResume();
+    };
+    document.addEventListener("visibilitychange", change);
+    return () => document.removeEventListener("visibilitychange", change);
+  }, []);
+
+  const sendRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    if (!queued) return;
+    const online = () => { setQueued(false); void sendRef.current(); };
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, [queued]);
+
+  async function stopResponse() {
+    cancelled.current = true;
+    setStopping(true);
+    try {
+      await fetch("/api/chat/stop", {
+        method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+        body: JSON.stringify({ conversationId: initial.id }),
+      });
+    } catch (error) {
+      if (!(error instanceof Error)) throw error; // The run still ends at its time limit.
+    } finally {
+      setStopping(false);
+      void stop();
+    }
+  }
+
   async function send() {
     if (busy || navigating || locked || !draft.ready || !draft.input.trim() || messages.length >= 39) return;
+    if (!navigator.onLine) { setQueued(true); return; }
+    setQueued(false);
     cancelled.current = false;
     setSending(true);
     try {
@@ -103,6 +191,8 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
       await sendMessage({ text });
     } finally { setSending(false); }
   }
+
+  sendRef.current = send;
 
   async function approve(id: string, approved: boolean) {
     if (busy || navigating) return;
@@ -163,15 +253,19 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
         {waitingForResponse && <TrainingLoader responding label="Getting into your question" />}
         {busy && hasResponseText && <p role="status" className="text-xs text-ink-muted">Response in progress<span className="stream-dot" aria-hidden="true"> ●</span></p>}
         {locked && <div role="status" className="text-sm text-ink-muted">
-          <p>This chat is still responding elsewhere. Reopen it shortly to load the latest saved text.</p>
-          <button disabled={navigating} onClick={onReopen} className="mt-2 min-h-11 underline">Reload saved chat</button>
+          <p>Nakama is still working on this answer<span className="stream-dot" aria-hidden="true"> ●</span></p>
+          <p className="mt-1 text-xs">You can leave the app; the answer will be here when you come back.</p>
+        </div>}
+        {queued && <div role="status" className="rounded-xl border border-line bg-canvas p-4 text-sm text-ink-muted">
+          <p>You’re offline. Your message will send as soon as you’re back online.</p>
+          <button onClick={() => setQueued(false)} className="mt-2 min-h-11 underline">Don’t send</button>
         </div>}
         {!locked && initial.status !== "ready" && <p role="status" className="text-sm text-ink-muted">
           The previous response was interrupted. Check Hevy before repeating a change; actions are not automatically retried.
         </p>}
         {recovered && <p className="text-xs text-ink-muted">Restored conversation text. Previous tool results and approvals are not restored or replayed.</p>}
-        {(error || draft.error || draft.storageError) && <div role="alert" className="rounded-xl border border-error-line bg-error-soft p-4 text-sm text-on-error-soft">
-          <p>{error?.message ?? draft.error ?? draft.storageError}</p>
+        {((error && !queued) || draft.error || draft.storageError) && <div role="alert" className="rounded-xl border border-error-line bg-error-soft p-4 text-sm text-on-error-soft">
+          <p>{(queued ? null : error?.message) ?? draft.error ?? draft.storageError}</p>
           {error && <button disabled={busy || navigating} onClick={onReopen} className="mt-2 mr-4 min-h-11 underline">Reload saved chat</button>}
           {(draft.error || draft.recoveryBlocked) && <button disabled={busy || navigating || draft.saving}
             onClick={() => { void draft.useSaved(); }} className="mt-2 min-h-11 underline">Use saved draft</button>}
@@ -200,7 +294,8 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
         </form>
         <div className="mt-3 flex items-center justify-between gap-3 text-xs text-ink-muted">
           <p>{draft.saving ? "Saving draft..." : "Conversations are private to your account."}</p>
-          {busy && <button onClick={() => { cancelled.current = true; void stop(); }} className="min-h-11 shrink-0 underline">Stop response</button>}
+          {(busy || locked) && <button disabled={stopping} onClick={() => { void stopResponse(); }}
+            className="min-h-11 shrink-0 underline disabled:opacity-50">{stopping ? "Stopping…" : "Stop response"}</button>}
         </div>
         {messages.length >= 39 && <p className="mt-2 text-sm text-ink-muted">This conversation is full. Start a new chat to continue with your Nakama.</p>}
       </footer>

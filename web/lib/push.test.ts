@@ -18,7 +18,7 @@ vi.mock("@/lib/hevy-connection", async (original) => ({
 }));
 
 import { WebPushError } from "web-push";
-import { MAX_PUSH_FAILURES, notifyReportReady, pushConfig } from "./push";
+import { MAX_PUSH_FAILURES, notifyAnswerReady, notifyReportReady, pushConfig } from "./push";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const conversationId = "00000000-0000-4000-8000-0000000000c1";
@@ -69,6 +69,11 @@ describe("push configuration", () => {
 });
 
 describe("report notifications", () => {
+  it("marks chat answers so the device shows them as an answer, not a workout report", async () => {
+    expect(await notifyAnswerReady(userId, { conversationId, title: "Plan my week" })).toEqual({ sent: 1, removed: 0, failed: 0 });
+    expect(JSON.parse(state.send.mock.calls[0][1])).toEqual({ kind: "answer", conversationId, title: "Plan my week" });
+  });
+
   it("sends only the conversation id and title, signed with the VAPID key and collapsed per report", async () => {
     expect(await notifyReportReady(userId, { conversationId, title: "Legs" })).toEqual({ sent: 1, removed: 0, failed: 0 });
     const [target, body, options] = state.send.mock.calls[0];

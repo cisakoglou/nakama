@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { InstallPromptCapture } from "@/components/install-app";
+import { ServiceWorker } from "@/components/service-worker";
 import { ThemeController } from "@/components/theme-controller";
 import { LIGHT_QUERY, THEME_COLORS, THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ThemeController />
         <InstallPromptCapture />
+        <ServiceWorker />
         {children}
       </body>
     </html>

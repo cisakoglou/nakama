@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { BrandMark } from "@/components/brand-lockup";
 import { ChatActionDialog } from "@/components/chat-action-dialog";
@@ -9,9 +9,11 @@ import { ChatHistoryRow } from "@/components/chat-history-row";
 import { useChatSearch } from "@/components/use-chat-search";
 import { TrainingLoader } from "@/components/training-loader";
 import { ConversationChat } from "@/components/conversation-chat";
+import { ConversationPreview } from "@/components/conversation-preview";
 import { InstallBanner } from "@/components/install-app";
 import { readApiResponse } from "@/lib/api-response";
 import { chatRecovery } from "@/lib/chat-recovery";
+import { spaceSnapshot } from "@/lib/app-snapshot";
 import {
   chatDeepLink, conversationHeading, isWorkoutReport, latestCreatedAt, LIST_REFRESH_INTERVAL_MS, mergeLatest, newReportIds, reportsSeenStore,
   withoutChatParam,
@@ -31,6 +33,11 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
   const [active, setActive] = useState<Conversation | null>(null);
   const [opened, setOpened] = useState(0);
   const [loading, setLoading] = useState(true);
+  // True while a saved snapshot is on screen and the live lists and chat are still loading.
+  const [refreshing, setRefreshing] = useState(false);
+  const [snapshotActive, setSnapshotActive] = useState<Conversation | null>(null);
+  const activeId = useRef<string | null>(null);
+  activeId.current = active?.id ?? null;
   const [acting, setActing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [openList, setOpenList] = useState<ListKind | null>(null);
@@ -151,6 +158,23 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     }
   }
 
+  useLayoutEffect(() => {
+    if (chatDeepLink(window.location.search)) return;
+    try {
+      const snapshot = spaceSnapshot(window.localStorage, userId).get();
+      if (!snapshot) return;
+      const stored = reportsSeenStore(window.localStorage, userId).get();
+      if (stored) { seenRef.current = stored; setSeenAt(stored); }
+      setChatList(snapshot.chats);
+      setConversations(snapshot.reports);
+      setActive(snapshot.active);
+      setLoading(false);
+      setRefreshing(true);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+    }
+  }, [userId]);
+
   useEffect(() => {
     let disposed = false;
     async function load() {
@@ -180,12 +204,18 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
             response = await fetch(`/api/conversations/${rows[0].id}`, { cache: "no-store" });
           }
           const result = await readApiResponse(response, conversationResponseSchema);
-          if (!disposed) { setActive(result.conversation); remember(result.conversation.id); }
-        } else setShowHistory(true);
+          if (!disposed) {
+            setActive(result.conversation);
+            remember(result.conversation.id);
+          }
+        } else {
+          setActive(null);
+          setShowHistory(true);
+        }
       } catch (error) {
         if (!(error instanceof Error)) throw error;
         if (!disposed) setError(error.message);
-      } finally { if (!disposed) setLoading(false); }
+      } finally { if (!disposed) { setLoading(false); setRefreshing(false); } }
     }
     void load();
     return () => { disposed = true; };
@@ -301,14 +331,49 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
     searchReload();
   }
 
+  useEffect(() => { setSnapshotActive(active); }, [active]);
+  useEffect(() => {
+    if (loading || refreshing) return;
+    try { spaceSnapshot(window.localStorage, userId).set({ chats: chatList, reports: conversations, active: snapshotActive }); }
+    catch (error) { if (!(error instanceof Error)) throw error; }
+  }, [loading, refreshing, chatList, conversations, snapshotActive, userId]);
+
   const saved = useCallback(() => {
     searchReload();
     void listBoth().catch((error: unknown) => {
       if (!(error instanceof Error)) throw error;
       setError(error.message);
     });
+    const id = activeId.current;
+    if (!id) return;
+    // Keeps the reopen snapshot current with the latest answer, without remounting the open chat.
+    void fetch(`/api/conversations/${id}`, { cache: "no-store" })
+      .then((response) => readApiResponse(response, conversationResponseSchema))
+      .then(({ conversation }) => { if (activeId.current === conversation.id) setSnapshotActive(conversation); })
+      .catch((error: unknown) => { if (!(error instanceof Error)) throw error; });
   }, [listBoth, searchReload]);
-  const disabled = busy || acting || loading;
+
+  // A background answer finished (or stopped) while this chat was showing its saved progress.
+  const settled = useCallback((conversation: Conversation) => {
+    if (activeId.current !== conversation.id) return;
+    setActive(conversation);
+    setOpened((value) => value + 1);
+    saved();
+  }, [saved]);
+
+  // The live stream was lost (app backgrounded, network dropped) but the answer continues on the server.
+  const resume = useCallback(async (id: string) => {
+    try {
+      const { conversation } = await readApiResponse(await fetch(`/api/conversations/${id}`, { cache: "no-store" }), conversationResponseSchema);
+      if (activeId.current !== id) return;
+      setActive(conversation);
+      setOpened((value) => value + 1);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      setError(error.message);
+    }
+  }, []);
+  const disabled = busy || acting || loading || refreshing;
   openFromNotification.current = (id) => { void run(() => open(id)); };
   const newReports = newReportIds(conversations, seenAt, active?.id ?? null);
   const latestReport = conversations.find((chat) => newReports.has(chat.id));
@@ -391,8 +456,10 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
           className="min-h-11 shrink-0 font-semibold underline underline-offset-4 disabled:opacity-50">Open</button>
       </div>}
       {loading ? <div className="p-6"><TrainingLoader label="Opening your training space" /></div>
+        : refreshing && active ? <ConversationPreview conversation={active} />
         : active ? <ConversationChat key={`${active.id}:${opened}`} initial={active} userId={userId} onSaved={saved} onBusy={setBusy}
-          flushRef={flush} navigating={acting} onReopen={() => { void run(() => open(active.id)); }} />
+          flushRef={flush} navigating={acting} onReopen={() => { void run(() => open(active.id)); }}
+          onSettled={settled} onResume={() => { void resume(active.id); }} />
           : <div className="min-h-0 flex-1 overflow-y-auto p-6 sm:p-10"><div className="training-hero"><p className="eyebrow">Your training starts here</p><h2>Show up.<br /><span>Move forward.</span></h2><p className="hero-description">A little direction for your next big effort. Open a chat and let’s get to work.</p></div>
             <button disabled={disabled} onClick={() => { void run(create); }} className="mt-4 min-h-11 rounded-xl bg-brand px-4 font-semibold">Start a new chat</button>
             {error && <button onClick={() => { void run(async () => { await listBoth(); }); }} className="ml-4 min-h-11 underline">Retry loading chats</button>}

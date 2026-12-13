@@ -7,7 +7,7 @@ import {
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const chat = (n: number, title: string, created: string, updated = created): ConversationSummary => ({
-  id: id(n), title, status: "ready", created_at: created, updated_at: updated,
+  id: id(n), title, status: "ready", run_expires_at: null, created_at: created, updated_at: updated,
   first_message_id: title.startsWith("Workout report") ? `workout-report-${n}` : null,
 });
 

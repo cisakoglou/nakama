@@ -11,6 +11,7 @@ const SEND_TIMEOUT_MS = 5_000;
 const TTL_SECONDS = 24 * 60 * 60;
 
 export type ReportReadyPayload = { conversationId: string; title: string };
+type PushBody = ReportReadyPayload & { kind?: "answer" };
 
 export const pushSubscriptionSchema = z.object({
   endpoint: z.string().max(1024).url().refine((value) => value.startsWith("https://"), "Push endpoint must use https."),
@@ -72,9 +73,18 @@ export async function deletePushSubscription(userId: string, endpoint: string) {
 
 export type PushSummary = { sent: number; removed: number; failed: number };
 
+export function notifyReportReady(userId: string, payload: ReportReadyPayload) {
+  return sendPush(userId, { conversationId: payload.conversationId, title: payload.title });
+}
+
+/** A chat answer finished while the app was closed or in the background. */
+export function notifyAnswerReady(userId: string, payload: ReportReadyPayload) {
+  return sendPush(userId, { kind: "answer", conversationId: payload.conversationId, title: payload.title });
+}
+
 // Best effort: never throws. Gone subscriptions (404/410) are deleted; other failures are
 // counted and the subscription is dropped after MAX_PUSH_FAILURES consecutive failures.
-export async function notifyReportReady(userId: string, payload: ReportReadyPayload): Promise<PushSummary | null> {
+async function sendPush(userId: string, payload: PushBody): Promise<PushSummary | null> {
   const config = pushConfig();
   if (!config) return null;
   const summary: PushSummary = { sent: 0, removed: 0, failed: 0 };
@@ -83,7 +93,7 @@ export async function notifyReportReady(userId: string, payload: ReportReadyPayl
     const { data: rows, error } = await db.from("push_subscriptions")
       .select("id, endpoint, p256dh, auth, failure_count").eq("user_id", userId);
     if (error) throw storageFailure(error.code);
-    const body = JSON.stringify({ conversationId: payload.conversationId, title: payload.title });
+    const body = JSON.stringify(payload);
     await Promise.all((rows ?? []).map(async (row) => {
       let status: number | null = null;
       try {
@@ -109,7 +119,7 @@ export async function notifyReportReady(userId: string, payload: ReportReadyPayl
       }
     }));
   } catch (error) {
-    console.error("Workout report notification failed", { error: error instanceof Error ? error.message : "unknown" });
+    console.error(payload.kind === "answer" ? "Chat answer notification failed" : "Workout report notification failed", { error: error instanceof Error ? error.message : "unknown" });
   }
   return summary;
 }

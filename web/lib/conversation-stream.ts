@@ -10,6 +10,7 @@ export function conversationWriter(
   let pending = Promise.resolve();
   let completion: Promise<void> | undefined;
   let lastCheckpoint = 0;
+  let outcome: "ready" | "interrupted" | null = null;
 
   function save(status: "streaming" | "ready" | "interrupted") {
     const snapshot = transcript.map((message) => ({ ...message }));
@@ -31,8 +32,10 @@ export function conversationWriter(
     finish(messages: UIMessage[] | undefined, interrupted: boolean) {
       if (completion) return completion;
       if (messages) transcript = savedMessages(messages);
-      completion = save(interrupted ? "interrupted" : "ready");
+      outcome = interrupted ? "interrupted" : "ready";
+      completion = save(outcome);
       return completion;
     },
+    outcome: () => outcome,
   };
 }
