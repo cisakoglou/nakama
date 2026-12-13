@@ -47,7 +47,7 @@ export function conversationStore(client: SupabaseClient<Database>, userId: stri
   }
   return {
     async list(page: number, search = "", kind: ConversationKind = "all") {
-      let query = table().select("id, title, status, created_at, updated_at, first_message_id:messages->0->>id").eq("user_id", userId);
+      let query = table().select("id, title, status, run_expires_at, created_at, updated_at, first_message_id:messages->0->>id").eq("user_id", userId);
       // Post-workout reports are recognised by their first message id (see isWorkoutReport); the pattern is a literal.
       if (kind === "reports") query = query.like("messages->0->>id", REPORT_ID_PATTERN);
       else if (kind === "chats") query = query.or(`messages->0->>id.is.null,messages->0->>id.not.like.${REPORT_ID_PATTERN.replace("%", "*")}`);

@@ -77,6 +77,7 @@ export const FEATURES: readonly Feature[] = [
       "Search saved chat names to find an earlier report or conversation.",
       "Rename or delete a chat straight from the list, without opening it.",
       "Return to your saved conversations and drafts across visits.",
+      "Leave mid-answer and come back to the finished reply, with an optional notification. Reopening shows your recent chats right away.",
     ],
     status: "available",
     requirements: ["invite", "hevy-connection"],
@@ -128,6 +129,7 @@ export const FEATURE_RELIABILITY = [
     details: [
       "Reading your workouts does not need write approval. Creating or updating Hevy records requires your explicit approval in chat.",
       "Restoring a chat does not replay old tool actions. If a change is interrupted, check Hevy before repeating it.",
+      "An answer that finishes while you are away still waits for your approval before changing anything in Hevy.",
       "Disconnecting removes the saved connection from Nakama, not your Hevy workouts. It does not claim to revoke access at Hevy.",
       "Turn automatic reports off in Nakama to stop new reports. This does not stop Hevy sending events; legacy API-key users can also remove their webhook in Hevy.",
     ],

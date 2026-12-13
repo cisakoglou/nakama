@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BrandLockup } from "@/components/brand-lockup";
 import { TrainingLoader } from "@/components/training-loader";
@@ -20,6 +20,7 @@ import {
   accountSchema, EQUIPMENT_LABELS, EXPERIENCE_LABELS, GOAL_LABELS, type Account,
 } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
+import { accountSnapshot, clearSnapshots } from "@/lib/app-snapshot";
 
 type Screen =
   | { kind: "loading" }
@@ -36,6 +37,24 @@ export default function Home() {
   const [showSettings, setShowSettings] = useState(false);
   const [oauthReturn, setOauthReturn] = useState<OAuthReturn | null>(null);
   const activeUserId = screen.kind === "account" ? screen.account.user.id : null;
+  const fromSnapshot = useRef(false);
+
+  // Reopening the app: show the last known account before the first paint, then confirm it below.
+  useLayoutEffect(() => {
+    try {
+      const account = accountSnapshot(window.localStorage).get();
+      if (!account) return;
+      fromSnapshot.current = true;
+      setScreen({ kind: "account", account, editing: false });
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+    }
+  }, []);
+
+  function forgetSnapshots() {
+    try { clearSnapshots(window.localStorage); }
+    catch (error) { if (!(error instanceof Error)) throw error; }
+  }
 
   // Coming back from Hevy: read the hint once, clean the URL, and show the settings screen with the real reloaded state.
   useEffect(() => {
@@ -62,6 +81,7 @@ export default function Home() {
           cache: "no-store", signal: controller.signal,
         });
         if (controller.signal.aborted) return;
+        if (response.status === 401 || response.status === 403) forgetSnapshots();
         if (response.status === 401) {
           const authError = new URLSearchParams(window.location.search).get("auth_error");
           const message = authError === "link_expired"
@@ -81,10 +101,16 @@ export default function Home() {
           return;
         }
         const account = await readApiResponse(response, accountSchema);
-        if (!controller.signal.aborted) setScreen({ kind: "account", account, editing: false });
+        if (controller.signal.aborted) return;
+        try { accountSnapshot(window.localStorage).set(account); }
+        catch (error) { if (!(error instanceof Error)) throw error; }
+        setScreen((current) => current.kind === "account" && JSON.stringify(current.account) === JSON.stringify(account)
+          ? current : { kind: "account", account, editing: false });
       } catch (error) {
         if (controller.signal.aborted) return;
         if (!(error instanceof Error)) throw error;
+        // Offline or a brief outage on reopen: keep showing the saved space rather than an error page.
+        if (reload === 0 && fromSnapshot.current) return;
         setScreen({ kind: "error", message: error.message });
       }
     }
@@ -95,7 +121,7 @@ export default function Home() {
   useEffect(() => {
     if (screen.kind === "loading" || screen.kind === "error") return;
     const { data } = createClient().auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_OUT") setScreen({ kind: "sign-in" });
+      if (event === "SIGNED_OUT") { forgetSnapshots(); setScreen({ kind: "sign-in" }); }
       if (event === "SIGNED_IN" && session?.user.id !== activeUserId) reloadAccount();
     });
     return () => data.subscription.unsubscribe();
@@ -109,6 +135,7 @@ export default function Home() {
       await releasePushSubscription({ subscription: browserPushSubscription, fetch: window.fetch.bind(window) });
       const { error } = await createClient().auth.signOut();
       if (error) throw error;
+      forgetSnapshots();
       setScreen({ kind: "sign-in" });
     } catch (error) {
       if (!(error instanceof Error)) throw error;

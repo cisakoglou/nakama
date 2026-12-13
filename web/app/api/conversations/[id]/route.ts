@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireBetaUser } from "@/lib/auth";
 import { getAppOrigin } from "@/lib/app-origin";
+import { watchChat } from "@/lib/chat-lifecycle";
 import { conversationPatchSchema } from "@/lib/conversation-types";
 import { ConversationError, conversationBody, conversationStore } from "@/lib/conversations";
 
@@ -17,7 +18,11 @@ async function handle(request: NextRequest, context: Context, method: "GET" | "P
   if (!id.success) return access.session.json({ error: "Choose a valid chat." }, 400);
   const store = conversationStore(access.session.client, access.user.id);
   try {
-    if (method === "GET") return access.session.json({ conversation: await store.load(id.data) });
+    if (method === "GET") {
+      const conversation = await store.load(id.data);
+      if (conversation.status === "streaming") watchChat(access.user.id, conversation.id);
+      return access.session.json({ conversation });
+    }
     if (method === "PATCH") return access.session.json({
       conversation: await store.patch(id.data, await conversationBody(request, conversationPatchSchema)),
     });

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "./route";
+import { stopChat, watchChat } from "@/lib/chat-lifecycle";
 import { HevyConnectionError } from "@/lib/hevy-connection";
 import { ConversationError } from "@/lib/conversations";
 import { MockLanguageModelV3 } from "ai/test";
@@ -8,7 +9,7 @@ import { MockLanguageModelV3 } from "ai/test";
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), load: vi.fn(), hevy: vi.fn(), stream: vi.fn(), rpc: vi.fn(),
   from: vi.fn(), select: vi.fn(), eq: vi.fn(), profile: vi.fn(),
-  conversations: vi.fn(), chat: vi.fn(), claim: vi.fn(), checkpoint: vi.fn(),
+  conversations: vi.fn(), chat: vi.fn(), claim: vi.fn(), checkpoint: vi.fn(), notify: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth", () => ({ requireBetaUser: mocks.auth }));
@@ -20,6 +21,7 @@ vi.mock("@/lib/hevy-oauth", async (original) => ({
   loadHevyCredentials: mocks.load,
 }));
 vi.mock("ai", async (original) => ({ ...await original<typeof import("ai")>(), streamText: mocks.stream }));
+vi.mock("@/lib/push", () => ({ notifyAnswerReady: mocks.notify }));
 vi.mock("@/lib/conversations", async (original) => ({
   ...await original<typeof import("@/lib/conversations")>(), conversationStore: mocks.conversations,
 }));
@@ -75,7 +77,7 @@ beforeEach(() => {
     revision: 0, status: "ready", run_id: null, run_expires_at: null,
     created_at: "2026-10-18T00:00:00Z", updated_at: "2026-10-18T00:00:00Z",
   }));
-  mocks.claim.mockResolvedValue({ revision: 1, draft_version: 1 });
+  mocks.claim.mockResolvedValue({ revision: 1, draft_version: 1, title: "How is my training progressing?" });
   mocks.checkpoint.mockResolvedValue(undefined);
   mocks.hevy.mockImplementation(async (_userId: string, signal: AbortSignal) => {
     const hevy = {
@@ -149,10 +151,11 @@ it("blocks even a cached tool result when OAuth needs reconnection", async () =>
   await response.text();
 });
 
-it("cancels Hevy requests when a browser cancels streaming", async () => {
+it("keeps Hevy requests alive when a browser cancels streaming, then frees the slot", async () => {
   const response = await POST(request());
   await response.body?.cancel();
-  expect(clients[0].signal.aborted).toBe(true);
+  expect(clients[0].signal.aborted).toBe(false);
+  await vi.waitFor(() => expect(mocks.checkpoint).toHaveBeenCalled());
   const retry = await POST(request());
   expect(retry.status).toBe(200);
   await retry.text();
@@ -205,11 +208,11 @@ it("refuses a stale conversation before generating another response", async () =
   expect(mocks.stream).not.toHaveBeenCalled();
 });
 
-it("marks cancelled transcripts interrupted instead of retrying them", async () => {
+it("cancels Hevy requests when the user stops the answer", async () => {
   const response = await POST(request());
+  expect(stopChat(first, first)).toBe(true);
+  expect(clients[0].signal.aborted).toBe(true);
   await response.body?.cancel();
-  expect(mocks.checkpoint).toHaveBeenLastCalledWith(first, expect.any(String),
-    [{ id: "msg-1", role: "user", content: "How is my training progressing?" }], "interrupted");
 });
 
 it("persists the real SDK's streamed response using the same message ID sent to the browser", async () => {
@@ -224,10 +227,7 @@ it("persists the real SDK's streamed response using the same message ID sent to 
   expect(mocks.checkpoint.mock.calls.some((call) => call[3] === "streaming")).toBe(true);
 });
 
-it("saves partial text as interrupted when the real SDK's request is aborted", async () => {
-  await useActualStream(50);
-  const abort = new AbortController();
-  const response = await POST(new NextRequest(request(), { signal: abort.signal }));
+async function readUntilPartial(response: Response) {
   if (!response.body) throw new Error("Missing coaching response stream");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -237,11 +237,42 @@ it("saves partial text as interrupted when the real SDK's request is aborted", a
     if (chunk.done) throw new Error("The stream ended before the partial response.");
     text += decoder.decode(chunk.value);
   }
+  return reader;
+}
+
+it("finishes and saves the answer after the browser disconnects, then sends a push", async () => {
+  await useActualStream(50);
+  const abort = new AbortController();
+  const response = await POST(new NextRequest(request(), { signal: abort.signal }));
+  const reader = await readUntilPartial(response);
   abort.abort();
+  await reader.cancel();
+  await vi.waitFor(() => expect(mocks.checkpoint.mock.calls.at(-1)?.[3]).toBe("ready"), { timeout: 2000 });
+  expect(mocks.checkpoint.mock.calls.at(-1)?.[2].at(-1).content).toBe("Try one more rep.");
+  expect(clients[0].signal.aborted).toBe(false);
+  await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledWith(first, { conversationId: first, title: "How is my training progressing?" }));
+});
+
+it("skips the answer push when the app is watching the background run", async () => {
+  await useActualStream(50);
+  const response = await POST(request());
+  const reader = await readUntilPartial(response);
+  await reader.cancel();
+  watchChat(first, first);
+  await vi.waitFor(() => expect(mocks.checkpoint.mock.calls.at(-1)?.[3]).toBe("ready"), { timeout: 2000 });
+  expect(mocks.notify).not.toHaveBeenCalled();
+});
+
+it("saves partial text as interrupted when the user stops a streaming answer", async () => {
+  await useActualStream(50);
+  const response = await POST(request());
+  const reader = await readUntilPartial(response);
+  stopChat(first, first);
   while (!(await reader.read()).done) { /* Drain the abort notification. */ }
-  expect(mocks.checkpoint.mock.calls.at(-1)?.[3]).toBe("interrupted");
+  await vi.waitFor(() => expect(mocks.checkpoint.mock.calls.at(-1)?.[3]).toBe("interrupted"));
   expect(mocks.checkpoint.mock.calls.at(-1)?.[2].at(-1).content).toBe("Try one more rep.");
   expect(clients[0].signal.aborted).toBe(true);
+  expect(mocks.notify).not.toHaveBeenCalled();
 });
 
 it("fails the response stream explicitly when the final database save fails", async () => {

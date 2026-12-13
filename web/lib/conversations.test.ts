@@ -72,7 +72,7 @@ it("separates chats from reports against PostgreSQL, combined with search and pa
   const db = new PGlite();
   try {
     await db.exec(`create table chat_conversations (
-      id uuid, user_id uuid, title text, status text, created_at timestamptz, updated_at timestamptz,
+      id uuid, user_id uuid, title text, status text, run_expires_at timestamptz, created_at timestamptz, updated_at timestamptz,
       messages jsonb default '[]'
     )`);
     const report = JSON.stringify([{ id: "workout-report-abc", role: "assistant", content: "R" }]);
@@ -132,7 +132,7 @@ it("executes literal case-insensitive searches and pagination against PostgreSQL
   const db = new PGlite();
   try {
     await db.exec(`create table chat_conversations (
-      id uuid, user_id uuid, title text, status text, created_at timestamptz, updated_at timestamptz,
+      id uuid, user_id uuid, title text, status text, run_expires_at timestamptz, created_at timestamptz, updated_at timestamptz,
       messages jsonb default '[]'
     )`);
     const literal = "Squat.* (50%_)+[a]?\\";

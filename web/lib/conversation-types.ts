@@ -21,7 +21,7 @@ export const conversationSchema = z.object({
   updated_at: z.string().datetime({ offset: true }),
 });
 export const conversationSummarySchema = conversationSchema.pick({
-  id: true, title: true, status: true, created_at: true, updated_at: true,
+  id: true, title: true, status: true, run_expires_at: true, created_at: true, updated_at: true,
 }).extend({ first_message_id: z.string().nullable() });
 export const conversationResponseSchema = z.object({ conversation: conversationSchema });
 export const conversationListSchema = z.object({
@@ -46,7 +46,7 @@ export function restoredMessages(messages: SavedMessage[]): UIMessage[] {
   return messages.map(({ id, role, content }) => ({ id, role, parts: [{ type: "text", text: content }] }));
 }
 
-export function conversationBusy(conversation: Conversation) {
+export function conversationBusy(conversation: Pick<Conversation, "status" | "run_expires_at">) {
   return conversation.status === "streaming"
     && Date.parse(conversation.run_expires_at ?? "") > Date.now();
 }

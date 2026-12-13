@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { ChatIcon } from "@/components/chat-icon";
 import { ChatSearchTitle } from "@/components/chat-search-title";
-import type { ConversationSummary } from "@/lib/conversation-types";
+import { conversationBusy, type ConversationSummary } from "@/lib/conversation-types";
 import { isWorkoutReport } from "@/lib/report-notices";
 
 type Props = {
@@ -44,7 +44,7 @@ export function ChatHistoryRow({ chat, active, unread, disabled, query, expanded
       <span className={`chat-history-icon${report ? " is-report" : ""}`}><ChatIcon name={report ? "report" : "chat"} /></span>
       <span className="chat-history-copy">
         <span className="sr-only">{report ? "Workout report: " : "Chat: "}</span>
-        <span className="chat-history-title"><ChatSearchTitle title={chat.title} query={query} />{unread && <span className="chat-history-new">New</span>}</span>
+        <span className="chat-history-title"><ChatSearchTitle title={chat.title} query={query} />{unread && <span className="chat-history-new">New</span>}{conversationBusy(chat) && <span className="chat-history-answering">Answering…</span>}</span>
         <time dateTime={chat.updated_at}>{new Date(chat.updated_at).toLocaleString()}</time>
       </span>
       {active && <ChatIcon name="check" />}
