@@ -14,6 +14,7 @@ import { InstallBanner } from "@/components/install-app";
 import { readApiResponse } from "@/lib/api-response";
 import { chatRecovery } from "@/lib/chat-recovery";
 import { spaceSnapshot } from "@/lib/app-snapshot";
+import type { Units } from "@/lib/routine-preview";
 import {
   chatDeepLink, conversationHeading, isWorkoutReport, latestCreatedAt, LIST_REFRESH_INTERVAL_MS, mergeLatest, newReportIds, reportsSeenStore,
   withoutChatParam,
@@ -24,8 +25,8 @@ import {
 
 type ListKind = "chats" | "reports";
 
-export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, userId }: {
-  onSettings: () => void; onSignOut: () => void; signingOut: boolean; accountError: string | null; userId: string;
+export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, userId, units }: {
+  onSettings: () => void; onSignOut: () => void; signingOut: boolean; accountError: string | null; userId: string; units: Units;
 }) {
   // Normal chats and workout reports are listed separately (see ListKind); `conversations` holds the reports for badges.
   const [chatList, setChatList] = useState<ConversationSummary[]>([]);
@@ -457,7 +458,7 @@ export function ChatPanel({ onSettings, onSignOut, signingOut, accountError, use
       </div>}
       {loading ? <div className="p-6"><TrainingLoader label="Opening your training space" /></div>
         : refreshing && active ? <ConversationPreview conversation={active} />
-        : active ? <ConversationChat key={`${active.id}:${opened}`} initial={active} userId={userId} onSaved={saved} onBusy={setBusy}
+        : active ? <ConversationChat key={`${active.id}:${opened}`} initial={active} userId={userId} units={units} onSaved={saved} onBusy={setBusy}
           flushRef={flush} navigating={acting} onReopen={() => { void run(() => open(active.id)); }}
           onSettled={settled} onResume={() => { void resume(active.id); }} />
           : <div className="min-h-0 flex-1 overflow-y-auto p-6 sm:p-10"><div className="training-hero"><p className="eyebrow">Your training starts here</p><h2>Show up.<br /><span>Move forward.</span></h2><p className="hero-description">A little direction for your next big effort. Open a chat and let’s get to work.</p></div>

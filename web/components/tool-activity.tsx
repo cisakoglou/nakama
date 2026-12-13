@@ -1,5 +1,7 @@
 import React from "react";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
+import { RoutinePreviewCard } from "@/components/routine-preview";
+import { routinePreview, type Units } from "@/lib/routine-preview";
 
 export function activityLabel(name: string) {
   if (/create.*routine/i.test(name)) return "Create routine";
@@ -11,9 +13,11 @@ export function activityLabel(name: string) {
   return "Hevy request";
 }
 
-export function ToolActivity({ parts, busy, disabled, onApprove }: {
+export function ToolActivity({ parts, busy, disabled, onApprove, units, names, routines }: {
   parts: UIMessage["parts"]; busy: boolean; disabled: boolean;
   onApprove: (id: string, approved: boolean) => void;
+  units: Units;
+  names?: Parameters<typeof routinePreview>[3]; routines?: Parameters<typeof routinePreview>[4];
 }) {
   const tools = parts.filter(isToolUIPart);
   if (!tools.length) return null;
@@ -36,17 +40,24 @@ export function ToolActivity({ parts, busy, disabled, onApprove }: {
       </li>)}</ul>
       {failed && <p className="mt-3 text-xs">Check Hevy before repeating a change; it may have partially completed.</p>}
     </details>}
-    {approvals.map((part) => part.state === "approval-requested" && <section key={part.toolCallId} className="approval-card">
+    {approvals.map((part) => {
+      if (part.state !== "approval-requested") return null;
+      const preview = routinePreview(getToolName(part), part.input, units, names, routines);
+      return <section key={part.toolCallId} className="approval-card">
       <p className="eyebrow">Your approval needed</p>
       <h3 className="mt-2 text-lg font-semibold">{activityLabel(getToolName(part))}</h3>
-      <p className="mt-2 text-sm">This will change your Hevy account. Review the proposed change before approving.</p>
-      <details className="mt-3"><summary className="cursor-pointer text-sm">Review change details</summary>
+      <p className="mt-2 text-sm">{!preview ? "This will change your Hevy account. Review the proposed change before approving."
+        : preview.kind === "create" ? "Here’s how the routine will look in Hevy. Approving saves it to your account."
+          : "Here’s how the routine will look in Hevy. Approving replaces the current version in your account."}</p>
+      {preview && <RoutinePreviewCard preview={preview} />}
+      <details className="mt-3"><summary className="cursor-pointer text-sm">{preview ? "Technical details" : "Review change details"}</summary>
         <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(part.input, null, 2)}</pre>
       </details>
       <div className="mt-4 flex gap-3">
-        <button disabled={disabled} className="min-h-11 rounded-xl bg-brand px-5 font-semibold disabled:opacity-50" onClick={() => onApprove(part.approval.id, true)}>Approve change</button>
+        <button disabled={disabled} className="min-h-11 rounded-xl bg-brand px-5 font-semibold disabled:opacity-50" onClick={() => onApprove(part.approval.id, true)}>{!preview ? "Approve change" : preview.kind === "create" ? "Save to Hevy" : "Update in Hevy"}</button>
         <button disabled={disabled} className="min-h-11 rounded-xl border border-line px-5 disabled:opacity-50" onClick={() => onApprove(part.approval.id, false)}>Decline</button>
       </div>
-    </section>)}
+    </section>;
+    })}
   </>;
 }

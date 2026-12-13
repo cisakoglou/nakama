@@ -38,7 +38,7 @@ describe("public feature discoverability", () => {
 
   it("keeps Features available in the account menu without navigating away from an active training space", () => {
     const html = renderToStaticMarkup(<ChatPanel
-      onSettings={() => {}} onSignOut={() => {}} signingOut={true} accountError={null}
+      onSettings={() => {}} onSignOut={() => {}} signingOut={true} accountError={null} units="kg"
       userId="00000000-0000-4000-8000-000000000001"
     />);
     const menu = html.match(/<details class="account-menu">[\s\S]*?<\/details>/)?.[0];

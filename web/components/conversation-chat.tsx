@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import {
   DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { z } from "zod";
 import {
   conversationBusy, conversationResponseSchema, restoredMessages, type Conversation,
@@ -13,6 +13,7 @@ import { readApiResponse } from "@/lib/api-response";
 import { BrandMark } from "@/components/brand-lockup";
 import { CoachingText } from "@/components/coaching-text";
 import { ToolActivity } from "@/components/tool-activity";
+import { knownExerciseNames, knownRoutines, type Units } from "@/lib/routine-preview";
 import { TrainingLoader } from "@/components/training-loader";
 import { useChatDraft } from "@/components/use-chat-draft";
 import { isWorkoutReport } from "@/lib/report-notices";
@@ -22,8 +23,8 @@ function connectionLost(error: Error) {
   return error instanceof TypeError || error.name === "TypeError";
 }
 
-export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, navigating, onReopen, onSettled, onResume }: {
-  initial: Conversation; userId: string; onSaved: () => void;
+export function ConversationChat({ initial, userId, units, onSaved, onBusy, flushRef, navigating, onReopen, onSettled, onResume }: {
+  initial: Conversation; userId: string; units: Units; onSaved: () => void;
   onBusy: (busy: boolean) => void; flushRef: MutableRefObject<() => Promise<boolean>>;
   navigating: boolean;
   onReopen: () => void;
@@ -92,6 +93,8 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
   const callbacks = useRef({ onSettled, onResume, stop });
   callbacks.current = { onSettled, onResume, stop };
   const latest = messages[messages.length - 1];
+  const exerciseNames = useMemo(() => knownExerciseNames(messages), [messages]);
+  const routines = useMemo(() => knownRoutines(messages), [messages]);
   const hasResponseText = latest?.role === "assistant" && latest.parts.some((part) => part.type === "text" && part.text.trim());
   const waitingForResponse = (busy || locked) && !hasResponseText;
   useEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy, onBusy]);
@@ -248,7 +251,7 @@ export function ConversationChat({ initial, userId, onSaved, onBusy, flushRef, n
             return null;
           })}
           <ToolActivity parts={message.parts} busy={busy && message.id === latest?.id} disabled={busy || navigating}
-            onApprove={(id, approved) => { void approve(id, approved); }} />
+            onApprove={(id, approved) => { void approve(id, approved); }} units={units} names={exerciseNames} routines={routines} />
         </div>)}
         {waitingForResponse && <TrainingLoader responding label="Getting into your question" />}
         {busy && hasResponseText && <p role="status" className="text-xs text-ink-muted">Response in progress<span className="stream-dot" aria-hidden="true"> ●</span></p>}
