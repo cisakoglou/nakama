@@ -41,7 +41,7 @@ describe("public feature catalog contract", () => {
     const copy = FEATURES.flatMap((feature) => [feature.title, feature.summary, ...feature.details]).join(" ");
     expect(copy).not.toMatch(/\bemail notifications?\b|\boffline\b|\bguaranteed\b|\bsubscription tiers?\b/i);
     expect(FEATURES[0].details.join(" ")).toContain("optional browser notifications on supported devices");
-    expect(FEATURES[0].details.join(" ")).toContain("optional check-in");
+    expect(FEATURES[0].details.join(" ")).toContain("Tap Felt strong, Tough day or Plan my next session");
     expect(FEATURE_LIMITATIONS.join(" ")).toContain("device support and permission");
     expect(FEATURE_LIMITATIONS.join(" ")).toContain("not historical backfill");
     expect(FEATURE_LIMITATIONS.join(" ")).not.toContain("features require Hevy Pro");

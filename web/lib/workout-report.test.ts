@@ -39,29 +39,32 @@ describe("overall workout debrief", () => {
   const debrief = (current: Exercise[], previous: Exercise[]) =>
     createWorkoutDebrief(generateWorkoutReport(workout(10, current), [workout(9, previous)]));
 
-  it("balances progress and lower results, with evidence and one optional contextual question", () => {
+  it("leads with wins, keeps lower results in perspective and suggests next-time targets without questions", () => {
     const report = generateWorkoutReport(workout(10, [named("Rows", 55), named("Press", 40), named("Squat", 90)]),
       [workout(9, [named("Rows", 50), named("Press", 50), named("Squat", 90)])]);
     const overall = createWorkoutDebrief(report);
     expect(overall).toMatchObject({ assessment: "mixed", narration: "facts" });
-    expect(overall.observations).toHaveLength(2);
-    expect(overall.observations[0]).toContain("Press:");
-    expect(overall.observations[0]).toContain("not an established trend");
-    expect(overall.observations[1]).toContain("Rows:");
-    expect(overall.question).toBe("Was the lower result on Press planned, or did it feel harder than usual?");
+    expect(overall.observations).toHaveLength(3);
+    expect(overall.observations[0]).toContain("Rows:");
+    expect(overall.observations[1]).toBe("That's your 2nd session this week 👊");
+    expect(overall.observations[2]).toBe("Press came in a little lower today. One session is not a trend, so no stress.");
+    expect(overall.next).toEqual(["Rows: try 55 kg × 6 on your top set.", "Press: aim for 50 kg × 5 again on your top set."]);
+    expect(overall.headline).toBe("New best on Rows 🎉");
     const rendered = renderWorkoutReport(report);
-    expect(rendered.indexOf("Your workout, in perspective")).toBeLessThan(rendered.indexOf("### Rows"));
-    expect(rendered.indexOf("A quick check-in")).toBeLessThan(rendered.indexOf("### Exercise details"));
-    expect(rendered).toContain("Reply in this chat if you like.");
+    expect(rendered.indexOf("### From your Nakama")).toBeLessThan(rendered.indexOf("### Rows"));
+    expect(rendered.indexOf("### Next time 🎯")).toBeLessThan(rendered.indexOf("### Exercise details"));
+    expect(rendered).toContain("Just a suggestion. Go by how you feel on the day.");
+    expect(rendered.split("### Exercise details")[0]).not.toContain("?");
     expect(rendered).not.toContain("exercise entries have comparable");
     expect(rendered).toContain("```nakama-chart");
   });
 
-  it("makes room for steady results without forced PRs or questions", () => {
-    const overall = debrief([named("Squat", 90)], [named("Squat", 90)]);
+  it("makes room for steady results without forced PRs", () => {
+    const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Squat", 90)]), [workout(3, [named("Squat", 90)])]));
     expect(overall.assessment).toBe("steady");
-    expect(overall.question).toBeNull();
-    expect(overall.observations[0]).toContain("105 kg vs 105 kg");
+    expect(["Steady session, nicely done 👊", "Another solid one in the books 👊", "Holding strong today 👊"]).toContain(overall.headline);
+    expect(overall.next).toEqual(["Squat: try 90 kg × 6 on your top set."]);
+    expect(overall.observations).toEqual(["You put in 2 working sets across 1 exercise 👊", expect.stringContaining("105 kg vs 105 kg")]);
     expect(overall.takeaway).not.toMatch(/regress|plateau|new best!/i);
   });
 
@@ -71,24 +74,39 @@ describe("overall workout debrief", () => {
     const repeated = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Press", 40)]),
       [workout(9, [named("Press", 45)]), workout(8, [named("Press", 50)]), workout(7, [named("Press", 55)])]));
     expect(repeated.assessment).toBe("repeated_dip");
-    expect(repeated.question).toContain("over these recent sessions");
-    expect(JSON.stringify(repeated)).not.toMatch(/overtrain|injur|poor sleep|fatigue|bad workout/i);
-    expect(debrief([named("Press", 49)], [named("Press", 50)]).question).toBeNull();
+    expect(repeated.next).toEqual(["Press: aim for 45 kg × 5 again on your top set."]);
+    expect(repeated.observations[0]).toBe("You put in 2 working sets across 1 exercise 👊");
+    expect(repeated.headline).toBe("2nd session this week 👊");
+    expect(JSON.stringify(repeated)).not.toMatch(/overtrain|injur|poor sleep|fatigue|bad workout|\?/i);
   });
 
   it("does not mistake higher pace time for improvement", () => {
     const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [cardio(1800)]),
       [workout(9, [cardio(1700)]), workout(8, [cardio(1600)]), workout(7, [cardio(1500)])]));
     expect(overall.assessment).toBe("repeated_dip");
-    expect(overall.observations[0]).toContain("Slower recorded pace");
+    expect(overall.observations).toContainEqual(expect.stringContaining("has been a bit slower over your last few sessions"));
+  });
+
+  it("varies tough-day headlines with the training rhythm instead of repeating one line", () => {
+    const lower = (day: number, previous: HevyWorkout[], recent: { id: string; start_time: string }[] = []) =>
+      createWorkoutDebrief(generateWorkoutReport(workout(day, [named("Press", 40)]), previous, "kg", recent));
+    const before = workout(2, [named("Press", 50)]);
+    // 2026-11-09 and 2026-11-16 are Mondays.
+    expect(lower(16, [before]).headline).toBe("Back at it after 14 days 🙌");
+    expect(lower(16, [before], [{ id: "run-9", start_time: "2026-11-09T07:00:00Z" }]).headline).toBe("3 weeks in a row 🔥");
+    const runs = [{ id: "run-16", start_time: "2026-11-16T07:00:00Z" }, { id: "run-16", start_time: "2026-11-16T07:00:00Z" }];
+    const second = lower(17, [before], runs);
+    expect(second.headline).toBe("2nd session this week 👊");
+    expect(second.observations).toContain("That's your 2nd session this week 👊");
+    expect(lower(18, [before], [...runs, { id: "run-17", start_time: "2026-11-17T07:00:00Z" }]).headline).toBe("3rd session this week 👊");
   });
 
   it("recognizes a gradual repeated dip even when the most recent drop is below two percent", () => {
     const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Press", 94.6)]),
       [workout(9, [named("Press", 96.4)]), workout(8, [named("Press", 98.2)]), workout(7, [named("Press", 100)])]));
     expect(overall.assessment).toBe("repeated_dip");
-    expect(overall.observations[0]).toContain("across 4 sessions");
-    expect(overall.question).toContain("over these recent sessions");
+    expect(overall.observations).toContainEqual(expect.stringContaining("Press has been a bit lower over your last few sessions"));
+    expect(overall.next[0]).toContain("aim for 96.4 kg × 5 again");
   });
 
   it("acknowledges recorded PRs and compares with the last session ever when nothing is recent", () => {
@@ -96,13 +114,13 @@ describe("overall workout debrief", () => {
     const overall = createWorkoutDebrief(generateWorkoutReport(workout(10, [named("Press", 50)]), [old]));
     expect(overall.assessment).toBe("progressing");
     expect(overall.observations[0]).toContain("New PR");
-    expect(overall.question).toContain("new recorded best");
+    expect(overall.headline).toBe("New best on Press 🎉");
   });
 
   it("handles partial, missing and unsupported data rather than rating the whole session", () => {
     const current = [named("Press", 50), named("New exercise", 60)];
     const first = createWorkoutDebrief(generateWorkoutReport(workout(10, current), []));
-    expect(first).toMatchObject({ assessment: "starting_point", observations: [], question: null });
+    expect(first).toMatchObject({ assessment: "starting_point", observations: [], next: [], headline: "Your baseline is set 🙌" });
     const sparse = workout(10, [{ title: "Unknown", exercise_template_id: "x", sets: [{ type: "normal" }] }]);
     expect(createWorkoutDebrief(generateWorkoutReport(sparse, [])).assessment).toBe("limited_data");
     const duplicate = debrief([named("Press", 50), named("Press", 50)], [named("Press", 40)]);
@@ -117,11 +135,18 @@ describe("overall workout debrief", () => {
     expect(report.exercises[0].comparison!.fact).toContain("top set weight 132.3 lb vs 110.2 lb");
   });
 
-  it("escapes untrusted exercise names in the overview and check-in, not just the detail", () => {
+  it("suggests the next weight up once the top set reaches ten reps, in display units", () => {
+    const at = (reps: number) => ({ ...strength([reps, reps], 60), title: "Rows" });
+    expect(debrief([at(10)], [at(8)]).next).toEqual(["Rows: step up from 60 kg and aim for 8 reps on your top set."]);
+    const report = generateWorkoutReport(workout(10, [at(12)]), [workout(9, [at(10)])], "lb");
+    expect(createWorkoutDebrief(report).next).toEqual(["Rows: step up from 132.3 lb and aim for 10 reps on your top set."]);
+  });
+
+  it("escapes untrusted exercise names in the overview and next-time targets, not just the detail", () => {
     const name = "[click](https://bad.example) <script>";
     const report = generateWorkoutReport(workout(10, [named(name, 40)]), [workout(9, [named(name, 50)])]);
     const overview = renderWorkoutReport(report).split("### Exercise details")[0];
-    expect(overview).toContain("A quick check-in");
+    expect(overview).toContain("### Next time");
     expect(overview).not.toContain("[click]");
     expect(overview).not.toContain("<script>");
   });

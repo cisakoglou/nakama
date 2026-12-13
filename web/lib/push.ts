@@ -10,7 +10,7 @@ const SEND_TIMEOUT_MS = 5_000;
 // Long enough to reach a phone that was briefly offline; a stale "report ready" is not useful later.
 const TTL_SECONDS = 24 * 60 * 60;
 
-export type ReportReadyPayload = { conversationId: string; title: string };
+export type ReportReadyPayload = { conversationId: string; title: string; headline?: string };
 type PushBody = ReportReadyPayload & { kind?: "answer" };
 
 export const pushSubscriptionSchema = z.object({
@@ -74,7 +74,10 @@ export async function deletePushSubscription(userId: string, endpoint: string) {
 export type PushSummary = { sent: number; removed: number; failed: number };
 
 export function notifyReportReady(userId: string, payload: ReportReadyPayload) {
-  return sendPush(userId, { conversationId: payload.conversationId, title: payload.title });
+  return sendPush(userId, {
+    conversationId: payload.conversationId, title: payload.title,
+    ...(payload.headline ? { headline: payload.headline } : {}),
+  });
 }
 
 /** A chat answer finished while the app was closed or in the background. */

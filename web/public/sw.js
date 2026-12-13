@@ -101,9 +101,10 @@ self.addEventListener("push", (event) => {
   const conversationId = typeof data.conversationId === "string" && UUID.test(data.conversationId) ? data.conversationId : null;
   const title = typeof data.title === "string" ? data.title.slice(0, 80) : "";
   const answer = data.kind === "answer";
+  const headline = !answer && typeof data.headline === "string" ? data.headline.slice(0, 80) : "";
   event.waitUntil(Promise.all([
-    self.registration.showNotification(answer ? "Nakama answered" : "Your workout report is ready", {
-      body: title || "Open Nakama to read it.",
+    self.registration.showNotification(answer ? "Nakama answered" : headline || "Your workout report is ready", {
+      body: headline ? `${title || "Your workout"} · your debrief is ready` : title || "Open Nakama to read it.",
       icon: "/icon.png",
       badge: "/icon.png",
       tag: conversationId ? `${answer ? "chat-answer" : "workout-report"}-${conversationId}` : answer ? "chat-answer" : "workout-report",
