@@ -53,3 +53,12 @@ export function clearSnapshots(storage: Storage) {
   }
   for (const key of keys) storage.removeItem(key);
 }
+
+// Chats and reports the service worker saved for offline reading (public/sw.js SAVED_CACHE).
+export const SAVED_CHATS_CACHE = "nakama-saved-chats-v1";
+
+export async function clearSavedChats(cacheStorage: Pick<CacheStorage, "delete"> | undefined = globalThis.caches) {
+  if (!cacheStorage) return;
+  try { await cacheStorage.delete(SAVED_CHATS_CACHE); }
+  catch (error) { if (!(error instanceof Error)) throw error; }
+}
