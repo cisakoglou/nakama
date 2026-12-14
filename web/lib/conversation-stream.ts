@@ -37,5 +37,6 @@ export function conversationWriter(
       return completion;
     },
     outcome: () => outcome,
+    messages: () => transcript.map((message) => ({ ...message })),
   };
 }

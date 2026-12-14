@@ -28,6 +28,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL("../../supabase/migrations/202610180001_invite_only_profiles.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../../supabase/migrations/202610180002_hevy_connections.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../../supabase/migrations/202611040001_chat_conversations.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/202612150001_long_chats.sql", import.meta.url), "utf8"));
 }, 30_000);
 
 beforeEach(async () => {
@@ -120,6 +121,23 @@ describe("real PostgreSQL conversation ownership and recovery", () => {
     await signIn();
     await expect(db.query("update public.chat_conversations set messages = $1::jsonb", [JSON.stringify(messages)]))
       .rejects.toThrow(/check constraint/);
+  });
+
+  it("keeps long chats up to the message limit and lets owners save a bounded summary", async () => {
+    await signIn();
+    const transcript = (length: number) => JSON.stringify(Array.from({ length }, (_, index) => ({
+      id: `m${index}`, role: index % 2 === 0 ? "user" : "assistant", content: "Squat plan",
+    })));
+    const save = "update public.chat_conversations set messages = $1::jsonb where id = $2 returning id";
+    expect((await db.query(save, [transcript(200), first])).rows).toHaveLength(1);
+    await db.exec("savepoint too_long");
+    await expect(db.query(save, [transcript(201), first])).rejects.toThrow(/check constraint/);
+    await db.exec("rollback to savepoint too_long");
+    const summary = "update public.chat_conversations set summary = $1, summary_through = 'm9' where id = $2 returning id";
+    expect((await db.query(summary, ["Wants a 100 kg squat.", first])).rows).toHaveLength(1);
+    await db.exec("savepoint too_long");
+    await expect(db.query(summary, ["x".repeat(4001), first])).rejects.toThrow(/check constraint/);
+    await db.exec("rollback to savepoint too_long");
   });
 });
 

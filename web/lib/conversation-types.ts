@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { UIMessage } from "ai";
 
+/** Saved messages per chat; the database enforces the same limit. */
+export const CHAT_MESSAGE_LIMIT = 200;
+export const CHAT_SUMMARY_MAX = 4000;
+
 export const savedMessageSchema = z.object({
   id: z.string().min(1).max(128),
   role: z.enum(["user", "assistant"]),
@@ -10,7 +14,7 @@ export const conversationSchema = z.object({
   id: z.string().uuid(),
   user_id: z.string().uuid(),
   title: z.string().min(1).max(80),
-  messages: z.array(savedMessageSchema).max(40),
+  messages: z.array(savedMessageSchema).max(CHAT_MESSAGE_LIMIT),
   draft: z.string().max(8000),
   draft_version: z.number().int().nonnegative(),
   revision: z.number().int().nonnegative(),
@@ -19,6 +23,9 @@ export const conversationSchema = z.object({
   run_expires_at: z.string().datetime({ offset: true }).nullable(),
   created_at: z.string().datetime({ offset: true }),
   updated_at: z.string().datetime({ offset: true }),
+  // Defaults keep chats readable before the long-chats migration adds these columns.
+  summary: z.string().max(CHAT_SUMMARY_MAX).default(""),
+  summary_through: z.string().min(1).max(128).nullable().default(null),
 });
 export const conversationSummarySchema = conversationSchema.pick({
   id: true, title: true, status: true, run_expires_at: true, created_at: true, updated_at: true,

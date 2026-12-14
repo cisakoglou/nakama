@@ -30,6 +30,7 @@ function chat(firstMessageId: string): Conversation {
     id: "00000000-0000-4000-8000-0000000000c1", user_id: "00000000-0000-4000-8000-000000000001", title: "Workout report: Legs",
     messages: [{ id: firstMessageId, role: "assistant", content: "## Legs\n\n### From your Nakama\n\nSolid, steady session 👊" }],
     draft: "", draft_version: 1, revision: 1, status: "ready", run_id: null, run_expires_at: null, created_at: time, updated_at: time,
+    summary: "", summary_through: null,
   };
 }
 function show(initial: Conversation) {

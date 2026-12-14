@@ -115,5 +115,11 @@ export function conversationStore(client: SupabaseClient<Database>, userId: stri
       if (error) throw failure(error.code);
       if (!data) throw conflict();
     },
+    async saveSummary(id: string, summary: string, through: string, previousThrough: string | null) {
+      let query = table().update({ summary, summary_through: through }).eq("user_id", userId).eq("id", id);
+      query = previousThrough === null ? query.is("summary_through", null) : query.eq("summary_through", previousThrough);
+      const { error } = await query.select("id").maybeSingle();
+      if (error) throw failure(error.code);
+    },
   };
 }
