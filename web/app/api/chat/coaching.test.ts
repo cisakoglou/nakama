@@ -218,6 +218,17 @@ it("continues a long chat from its saved history, sending the model only the sum
   await response.text();
 });
 
+it("stops a chat whose saved text leaves no room for another answer", async () => {
+  const saved = savedChat(4);
+  saved[1].content = "x".repeat(950 * 1024);
+  const response = await POST(request());
+  expect(response.status).toBe(413);
+  expect(mocks.claim).not.toHaveBeenCalled();
+  expect(mocks.stream).not.toHaveBeenCalled();
+  const retry = await POST(request({ ...input, message: { ...input.message, id: "msg-2" } }));
+  expect(retry.status).toBe(413);
+});
+
 it("refuses a message that is already in the saved chat", async () => {
   savedChat(2);
   expect((await POST(request({ ...input, message: { ...input.message, id: "m0" } }))).status).toBe(409);

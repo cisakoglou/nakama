@@ -52,8 +52,9 @@ describe("summaryDue", () => {
     expect(summaryDue(chat(50), "Notes", "m9")).toEqual({ previous: "Notes", messages: chat(30).slice(10), through: "m29" });
   });
 
-  it("caps how much a far-behind summary takes in at once", () => {
-    expect(summaryDue(chat(150), "", null)?.messages).toHaveLength(3 * CHAT_WINDOW);
+  it("catches up a far-behind summary from its oldest messages, a bounded batch at a time", () => {
+    expect(summaryDue(chat(150), "", null)).toEqual({ previous: "", messages: chat(60), through: "m59" });
+    expect(summaryDue(chat(100), "Notes", "m9")?.messages).toEqual(chat(70).slice(10));
   });
 });
 

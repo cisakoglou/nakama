@@ -16,7 +16,7 @@ import { coachingPrompt } from "@/lib/coaching";
 import { registerChat } from "@/lib/chat-lifecycle";
 import { getAppOrigin } from "@/lib/app-origin";
 import { ConversationError, conversationStore } from "@/lib/conversations";
-import { CHAT_MESSAGE_LIMIT, savedMessages } from "@/lib/conversation-types";
+import { CHAT_BYTE_LIMIT, CHAT_MESSAGE_LIMIT, savedMessages } from "@/lib/conversation-types";
 import { modelView, withIncoming } from "@/lib/chat-window";
 import { refreshChatSummary } from "@/lib/chat-summary";
 import { conversationWriter } from "@/lib/conversation-stream";
@@ -37,6 +37,10 @@ const inputSchema = z.object({
     parts: z.array(z.unknown()).min(1).max(100),
   }).passthrough(),
 }).strict();
+
+const FULL = "This chat has reached its length limit. Start a new chat to keep going.";
+// Up to eight steps of 1,500 output tokens, plus Postgres's slightly larger text form of the saved JSON.
+const ANSWER_RESERVE = 128 * 1024;
 
 export async function POST(request: NextRequest) {
   if (request.headers.get("origin") !== getAppOrigin(request)) {
@@ -76,7 +80,7 @@ export async function POST(request: NextRequest) {
     const store = conversationStore(access.session.client, access.user.id);
     const conversation = await store.load(parsed.data.conversationId);
     if (parsed.data.message.role === "user" && conversation.messages.length >= CHAT_MESSAGE_LIMIT - 1) {
-      return access.session.json({ error: "This chat has reached its length limit. Start a new chat to keep going." }, 413);
+      return access.session.json({ error: FULL }, 413);
     }
     const incoming = withIncoming(conversation.messages, parsed.data.message as UIMessage);
     if (!incoming) {
@@ -126,6 +130,11 @@ export async function POST(request: NextRequest) {
     }
     const runId = randomUUID();
     const transcript = savedMessages(messages);
+    // Leave room for the answer: a turn whose answer cannot be saved would stay busy until its lease expires.
+    if (Buffer.byteLength(JSON.stringify(transcript)) > CHAT_BYTE_LIMIT - ANSWER_RESERVE) {
+      await close();
+      return access.session.json({ error: FULL }, 413);
+    }
     const claimed = await store.claim(
       conversation, transcript, parsed.data.revision, parsed.data.draftVersion, runId,
       messages.at(-1)?.role === "user",

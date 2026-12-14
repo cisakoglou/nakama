@@ -44,11 +44,9 @@ export function summaryDue(messages: readonly SavedMessage[], summary: string, t
   const done = covered(messages, summary, through);
   const start = windowStart(messages);
   if (start - done < SUMMARY_BATCH) return null;
-  return {
-    previous: done > 0 ? summary : "",
-    messages: messages.slice(Math.max(done, start - 3 * CHAT_WINDOW), start),
-    through: messages[start - 1].id,
-  };
+  // Oldest backlog first, bounded per update; later updates catch up on the rest.
+  const end = Math.min(start, done + 3 * CHAT_WINDOW);
+  return { previous: done > 0 ? summary : "", messages: messages.slice(done, end), through: messages[end - 1].id };
 }
 
 /**

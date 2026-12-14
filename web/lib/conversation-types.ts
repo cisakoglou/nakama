@@ -3,6 +3,7 @@ import type { UIMessage } from "ai";
 
 /** Saved messages per chat; the database enforces the same limit. */
 export const CHAT_MESSAGE_LIMIT = 200;
+export const CHAT_BYTE_LIMIT = 1024 * 1024;
 export const CHAT_SUMMARY_MAX = 4000;
 
 export const savedMessageSchema = z.object({
