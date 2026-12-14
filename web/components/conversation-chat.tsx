@@ -7,7 +7,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { z } from "zod";
 import {
-  conversationBusy, conversationResponseSchema, restoredMessages, type Conversation,
+  CHAT_MESSAGE_LIMIT, conversationBusy, conversationResponseSchema, restoredMessages, type Conversation,
 } from "@/lib/conversation-types";
 import { readApiResponse } from "@/lib/api-response";
 import { BrandMark } from "@/components/brand-lockup";
@@ -58,7 +58,7 @@ export function ConversationChat({ initial, userId, units, onSaved, onBusy, flus
     transport: new DefaultChatTransport({
       api: "/api/chat",
       prepareSendMessagesRequest: ({ messages }) => ({
-        body: { conversationId: initial.id, revision: revision.current, draftVersion: draftRef.current?.version.current, messages },
+        body: { conversationId: initial.id, revision: revision.current, draftVersion: draftRef.current?.version.current, message: messages.at(-1) },
       }),
       fetch: async (url, init) => {
         const response = await fetch(url, init);
@@ -94,6 +94,7 @@ export function ConversationChat({ initial, userId, units, onSaved, onBusy, flus
   const draft = useChatDraft(initial, userId, busy || navigating);
   draftRef.current = draft;
   const locked = conversationBusy(initial);
+  const full = messages.length >= CHAT_MESSAGE_LIMIT - 1;
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const callbacks = useRef({ onSettled, onResume, stop });
@@ -185,7 +186,7 @@ export function ConversationChat({ initial, userId, units, onSaved, onBusy, flus
 
   async function send(reply?: string) {
     const input = reply ?? draft.input;
-    if (busy || navigating || locked || !draft.ready || !input.trim() || messages.length >= 39) return;
+    if (busy || navigating || locked || !draft.ready || !input.trim() || full) return;
     if (!navigator.onLine) {
       if (reply) draft.setInput(reply);
       setQueued(true);
@@ -304,11 +305,11 @@ export function ConversationChat({ initial, userId, units, onSaved, onBusy, flus
                 event.preventDefault(); event.currentTarget.form?.requestSubmit();
               }
             }}
-            rows={2} maxLength={8000} disabled={busy || navigating || locked || !draft.ready || messages.length >= 39}
+            rows={2} maxLength={8000} disabled={busy || navigating || locked || !draft.ready || full}
             placeholder="What’s your next move?"
             className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-canvas px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-focus disabled:opacity-50"
           />
-          <button type="submit" disabled={busy || navigating || locked || !draft.ready || !draft.input.trim() || messages.length >= 39}
+          <button type="submit" disabled={busy || navigating || locked || !draft.ready || !draft.input.trim() || full}
             className="min-h-12 rounded-xl bg-brand px-4 text-sm font-semibold disabled:opacity-50" aria-label="Send message">↑</button>
         </form>
         <div className="mt-3 flex items-center justify-between gap-3 text-xs text-ink-muted">
@@ -316,7 +317,7 @@ export function ConversationChat({ initial, userId, units, onSaved, onBusy, flus
           {(busy || locked) && <button disabled={stopping} onClick={() => { void stopResponse(); }}
             className="min-h-11 shrink-0 underline disabled:opacity-50">{stopping ? "Stopping…" : "Stop response"}</button>}
         </div>
-        {messages.length >= 39 && <p className="mt-2 text-sm text-ink-muted">This conversation is full. Start a new chat to continue with your Nakama.</p>}
+        {full && <p className="mt-2 text-sm text-ink-muted">This chat has reached its length limit. Start a new chat to keep going.</p>}
       </footer>
     </>
   );

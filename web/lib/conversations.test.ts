@@ -8,7 +8,7 @@ import type { Conversation } from "./conversation-types";
 vi.mock("server-only", () => ({}));
 const query = {
   select: vi.fn(), eq: vi.fn(), or: vi.fn(), update: vi.fn(), delete: vi.fn(), maybeSingle: vi.fn(),
-  filter: vi.fn(), order: vi.fn(), range: vi.fn(), like: vi.fn(),
+  filter: vi.fn(), order: vi.fn(), range: vi.fn(), like: vi.fn(), is: vi.fn(),
 };
 const client = createClient<Database>("https://supabase.example.test", "sb_publishable_test", {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -17,7 +17,7 @@ const id = "00000000-0000-4000-8000-000000000001";
 const chat: Conversation = {
   id, user_id: id, title: "New chat", messages: [], draft: "Keep my unsent draft", draft_version: 2,
   revision: 3, status: "ready", run_id: null, run_expires_at: null,
-  created_at: "2026-11-04T00:00:00Z", updated_at: "2026-11-04T00:00:00Z",
+  created_at: "2026-11-04T00:00:00Z", updated_at: "2026-11-04T00:00:00Z", summary: "", summary_through: null,
 };
 const store = conversationStore(client, id);
 const summary = { ...chat, first_message_id: null };
@@ -25,7 +25,7 @@ const summary = { ...chat, first_message_id: null };
 beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(client, "from").mockReturnValue(query as ReturnType<typeof client.from>);
-  for (const method of [query.select, query.eq, query.or, query.update, query.delete, query.filter, query.order, query.like]) method.mockReturnValue(query);
+  for (const method of [query.select, query.eq, query.or, query.update, query.delete, query.filter, query.order, query.like, query.is]) method.mockReturnValue(query);
   query.maybeSingle.mockResolvedValue({ data: chat, error: null });
 });
 
@@ -217,4 +217,13 @@ it("does not overwrite a newer draft or resurrect a deleted stream", async () =>
   expect(query.eq).toHaveBeenCalledWith("draft_version", 1);
   await expect(store.checkpoint(id, id, [], "ready")).rejects.toMatchObject({ status: 409 });
   expect(query.eq).toHaveBeenCalledWith("run_id", id);
+});
+
+it("saves a chat summary only over the summary it was built from", async () => {
+  await store.saveSummary(id, "Wants a 100 kg squat.", "m9", null);
+  expect(query.update).toHaveBeenCalledWith({ summary: "Wants a 100 kg squat.", summary_through: "m9" });
+  expect(query.eq).toHaveBeenCalledWith("user_id", id);
+  expect(query.is).toHaveBeenCalledWith("summary_through", null);
+  await store.saveSummary(id, "Now 105 kg.", "m29", "m9");
+  expect(query.eq).toHaveBeenCalledWith("summary_through", "m9");
 });
