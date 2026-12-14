@@ -18,7 +18,7 @@ import { errorMessage, readApiResponse } from "@/lib/api-response";
 import { readOAuthReturn, withoutOAuthParams, type OAuthReturn } from "@/lib/hevy-connect-client";
 import { browserPushSubscription, releasePushSubscription } from "@/lib/push-client";
 import {
-  accountSchema, EQUIPMENT_LABELS, EXPERIENCE_LABELS, COACH_TONE_LABELS, GOAL_LABELS, type Account,
+  accountSchema, EQUIPMENT_LABELS, EXPERIENCE_LABELS, COACH_TONE_LABELS, GOAL_LABELS, type Account, type Profile,
 } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
 import { accountSnapshot, clearSavedChats, clearSnapshots } from "@/lib/app-snapshot";
@@ -72,6 +72,16 @@ export default function Home() {
   function refreshAccount() {
     quietReload.current = true;
     setReload((value) => value + 1);
+  }
+
+  function saveProfile(profile: Profile) {
+    setScreen((current) => {
+      if (current.kind !== "account") return current;
+      const account = { ...current.account, profile };
+      try { accountSnapshot(window.localStorage).set(account); }
+      catch (error) { if (!(error instanceof Error)) throw error; }
+      return { ...current, account };
+    });
   }
 
   function reloadAccount() {
@@ -243,7 +253,7 @@ export default function Home() {
                       <ReportNotifications />
                     </>
                   )}
-                  <MemorySettings enabled={screen.account.profile.memory_enabled} onChanged={refreshAccount} />
+                  <MemorySettings enabled={screen.account.profile.memory_enabled} onSaved={saveProfile} onRefresh={refreshAccount} />
                   <ThemeSettings />
                   <InstallAppSettings />
                 </>

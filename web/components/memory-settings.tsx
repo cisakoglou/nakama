@@ -4,11 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { readApiResponse } from "@/lib/api-response";
 import { MEMORY_KIND_LABELS, memorySchema, type Memory } from "@/lib/memory";
+import { profileSchema, type Profile } from "@/lib/profile";
 
 const listSchema = z.object({ memories: z.array(memorySchema) });
 const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-export function MemorySettings({ enabled, onChanged }: { enabled: boolean; onChanged: () => void }) {
+export function MemorySettings({ enabled, onSaved, onRefresh }: {
+  enabled: boolean; onSaved: (profile: Profile) => void; onRefresh: () => void;
+}) {
   const [memories, setMemories] = useState<Memory[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -36,13 +39,15 @@ export function MemorySettings({ enabled, onChanged }: { enabled: boolean; onCha
 
   const toggle = () => run(async () => {
     try {
-      await readApiResponse(await fetch("/api/profile", {
+      const { profile } = await readApiResponse(await fetch("/api/profile", {
         method: "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ memory_enabled: !enabled }),
-      }), z.object({ profile: z.unknown() }));
-    } finally {
-      // Reload even on failure: the save may have committed before the response was lost.
-      onChanged();
+      }), z.object({ profile: profileSchema }));
+      onSaved(profile);
+    } catch (error) {
+      // The save may have committed before the response was lost; re-read while the error stays visible.
+      onRefresh();
+      throw error;
     }
   });
 
