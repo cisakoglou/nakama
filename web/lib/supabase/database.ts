@@ -24,6 +24,12 @@ export type HevyConnectionRow = {
   refresh_attempt_id: string | null; refresh_started_at: string | null;
 };
 
+export type ModelUsageInsert = {
+  user_id: string; conversation_id: string | null; purpose: "chat" | "summary" | "report"; model: string;
+  steps: number; uncached_input_tokens: number; cache_read_tokens: number; cache_write_tokens: number;
+  output_tokens: number;
+};
+
 type RefreshOwner = { p_user_id: string; p_revision: string; p_token_version: number; p_attempt_id: string };
 
 export type Database = {
@@ -50,6 +56,12 @@ export type Database = {
         Row: Memory & { user_id: string };
         Insert: { user_id: string; kind: MemoryKind; content: string; source_conversation_id?: string | null };
         Update: { kind?: MemoryKind; content?: string };
+        Relationships: [];
+      };
+      model_usage: {
+        Row: ModelUsageInsert & { id: string; created_at: string };
+        Insert: ModelUsageInsert;
+        Update: Record<string, never>;
         Relationships: [];
       };
       hevy_connections: {

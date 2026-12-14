@@ -1,10 +1,11 @@
 import "server-only";
 import { createAnthropic } from "@ai-sdk/anthropic";
-import { generateText, Output } from "ai";
+import { generateText, Output, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import { createWorkoutDebrief, type WorkoutDebrief } from "@/lib/workout-debrief";
 import type { WorkoutReport } from "@/lib/workout-report";
 import type { CoachTone } from "@/lib/profile";
+import { HAIKU } from "@/lib/model-usage";
 
 const introductionSchema = z.object({
   takeaway: z.string().trim().min(30).max(420).regex(/^[^\d\r\n?\u2014]+$/u),
@@ -28,7 +29,9 @@ const TONE: Record<CoachTone, string> = {
   hype: "Voice: high energy and celebratory, still kind on tougher days. Emoji welcome within the limit.",
 };
 
-export async function narrateWorkoutDebrief(report: WorkoutReport, tone: CoachTone = "warm"): Promise<WorkoutDebrief> {
+export async function narrateWorkoutDebrief(
+  report: WorkoutReport, tone: CoachTone = "warm", onUsage: (usage: LanguageModelUsage) => void = () => {},
+): Promise<WorkoutDebrief> {
   const debrief = createWorkoutDebrief(report);
   if (debrief.assessment === "starting_point" || debrief.assessment === "limited_data") return debrief;
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -38,7 +41,7 @@ export async function narrateWorkoutDebrief(report: WorkoutReport, tone: CoachTo
   }
   try {
     const result = await generateText({
-      model: createAnthropic({ apiKey })("claude-haiku-4-5-20251001"),
+      model: createAnthropic({ apiKey })(HAIKU),
       system: `${SYSTEM}\n${TONE[tone]}`,
       prompt: JSON.stringify({
         assessment: debrief.assessment, defaultOpening: debrief.takeaway,
@@ -47,6 +50,7 @@ export async function narrateWorkoutDebrief(report: WorkoutReport, tone: CoachTo
       output: Output.object({ schema: introductionSchema }),
       maxOutputTokens: 350, maxRetries: 0, abortSignal: AbortSignal.timeout(8_000),
     });
+    onUsage(result.usage);
     const { takeaway } = introductionSchema.parse(result.output);
     return { ...debrief, takeaway, narration: "ai" };
   } catch (error) {

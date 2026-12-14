@@ -44,7 +44,9 @@ describe("bounded AI workout introduction", () => {
         warnings: [],
       } }),
     }));
-    expect(await narrateWorkoutDebrief(report())).toMatchObject({ narration: "ai", takeaway });
+    const onUsage = vi.fn();
+    expect(await narrateWorkoutDebrief(report(), "warm", onUsage)).toMatchObject({ narration: "ai", takeaway });
+    expect(onUsage).toHaveBeenCalledWith(expect.objectContaining({ inputTokens: 1, outputTokens: 1 }));
   });
 
   it("adds only the opening and preserves deterministic assessment, evidence, targets and headline", async () => {

@@ -8,6 +8,7 @@ import { WORKOUT_REPORT_FIRST_ATTEMPT_DELAY_MS } from "@/lib/hevy-webhook";
 import { notifyReportReady, type ReportReadyPayload } from "@/lib/push";
 import type { Database } from "@/lib/supabase/database";
 import { narrateWorkoutDebrief } from "@/lib/workout-debrief-narrator";
+import { HAIKU, recordUsage } from "@/lib/model-usage";
 import { COACH_TONES, type CoachTone } from "@/lib/profile";
 import {
   generateWorkoutReport, hevyWorkoutSchema, historyFromExerciseHistory, renderWorkoutReport, type HevyWorkout,
@@ -210,7 +211,9 @@ async function processJob(queue: Queue, job: Job): Promise<Outcome> {
     const report = generateWorkoutReport(workout, history, units, recent);
     const blockedBeforeNarration = await ineligible(queue, job);
     if (blockedBeforeNarration) return blockedBeforeNarration;
-    const debrief = await narrateWorkoutDebrief(report, tone);
+    const debrief = await narrateWorkoutDebrief(report, tone, usage => {
+      void recordUsage({ userId: job.user_id, purpose: "report", model: HAIKU, usage });
+    });
     content = renderWorkoutReport(report, debrief);
     headline = debrief.headline;
   } catch (error) {

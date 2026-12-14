@@ -22,6 +22,7 @@ import { refreshChatSummary } from "@/lib/chat-summary";
 import { conversationWriter } from "@/lib/conversation-stream";
 import { backgroundStream } from "@/lib/background-stream";
 import { notifyAnswerReady } from "@/lib/push";
+import { addUsage, HAIKU, recordUsage, type Usage } from "@/lib/model-usage";
 
 export const maxDuration = 120;
 export const runtime = "nodejs";
@@ -145,15 +146,28 @@ export async function POST(request: NextRequest) {
     history = writer;
     let failed = false;
     const view = modelView(messages, conversation.summary, conversation.summary_through);
+    let logged = false;
+    // A stopped answer triggers onAbort and then onFinish; log its finished steps once.
+    const logUsage = (steps: readonly { usage: Usage }[]) => {
+      if (logged) return;
+      logged = true;
+      void recordUsage({
+        userId: access.user.id, purpose: "chat", model: HAIKU, conversationId: conversation.id,
+        usage: addUsage(steps.map(step => step.usage)), steps: steps.length,
+      });
+    };
     const result = streamText({
-      model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })("claude-haiku-4-5-20251001"),
+      model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(HAIKU),
       system: coachingPrompt(preferences.data, memories, view.summary),
       messages: await convertToModelMessages(view.messages),
       tools, activeTools, stopWhen: stepCountIs(8), maxOutputTokens: 1500, abortSignal: signal,
+      // Each tool step resends tools, system prompt and chat; caching bills that repeated prefix at a tenth.
+      providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
       onChunk: async ({ chunk }) => {
         if (chunk.type === "text-delta") await writer.append(chunk.text);
       },
-      onFinish: close, onAbort: close,
+      onFinish: async ({ steps }) => { logUsage(steps); await close(); },
+      onAbort: async ({ steps }) => { logUsage(steps); await close(); },
       onError: async () => { failed = true; console.error("Coaching stream failed"); await close(); },
     });
     const response = result.toUIMessageStreamResponse({
@@ -171,7 +185,10 @@ export async function POST(request: NextRequest) {
       finally { await close(); }
       if (writer.outcome() !== "ready") return;
       // Not awaited: the browser's stream closes only after this callback, and the summary is not urgent.
-      void refreshChatSummary(store, conversation, writer.messages()).catch((error: unknown) => {
+      const logSummary = (usage: Usage) => {
+        void recordUsage({ userId: access.user.id, purpose: "summary", model: HAIKU, usage, conversationId: conversation.id });
+      };
+      void refreshChatSummary(store, conversation, writer.messages(), logSummary).catch((error: unknown) => {
         console.error("Unable to update the chat summary", { reason: error instanceof Error ? error.name : "unknown" });
       });
       if (detached && !active.watched()) {

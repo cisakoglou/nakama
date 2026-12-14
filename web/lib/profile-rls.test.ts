@@ -29,6 +29,7 @@ beforeAll(async () => {
   await db.exec(await readFile(new URL("../../supabase/migrations/202610180002_hevy_connections.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../../supabase/migrations/202611040001_chat_conversations.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../../supabase/migrations/202612150001_long_chats.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../../supabase/migrations/202612160001_model_usage.sql", import.meta.url), "utf8"));
 }, 30_000);
 
 beforeEach(async () => {
@@ -138,6 +139,37 @@ describe("real PostgreSQL conversation ownership and recovery", () => {
     await db.exec("savepoint too_long");
     await expect(db.query(summary, ["x".repeat(4001), first])).rejects.toThrow(/check constraint/);
     await db.exec("rollback to savepoint too_long");
+  });
+});
+
+describe("real PostgreSQL model usage log", () => {
+  const row = `insert into public.model_usage (user_id, conversation_id, purpose, model, steps,
+    uncached_input_tokens, cache_read_tokens, cache_write_tokens, output_tokens)
+    values ($1, $1, 'chat', 'claude-haiku-4-5-20251001', 2, 300, 4000, 200, 50)`;
+
+  it.each([
+    "select * from public.model_usage",
+    "delete from public.model_usage",
+  ])("hides the log from browser sessions (%s)", async (sql) => {
+    await signIn();
+    await expect(db.query(sql)).rejects.toThrow(/permission denied/);
+  });
+
+  it("does not let a user write their own usage", async () => {
+    await signIn();
+    await expect(db.query(row, [first])).rejects.toThrow(/permission denied/);
+  });
+
+  it("lets the server log usage and keeps it when the chat is deleted", async () => {
+    await db.exec("set local role service_role");
+    await db.query(row, [first]);
+    await db.exec("savepoint negative");
+    await expect(db.query(row.replace("300", "-1"), [first])).rejects.toThrow(/check constraint/);
+    await db.exec("rollback to savepoint negative");
+    await db.exec("reset role");
+    await db.query("delete from public.chat_conversations where id = $1", [first]);
+    expect((await db.query("select conversation_id, cache_read_tokens from public.model_usage")).rows)
+      .toEqual([{ conversation_id: null, cache_read_tokens: 4000 }]);
   });
 });
 
