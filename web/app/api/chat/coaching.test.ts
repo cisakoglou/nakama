@@ -9,7 +9,7 @@ import { MockLanguageModelV3 } from "ai/test";
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), load: vi.fn(), hevy: vi.fn(), stream: vi.fn(), rpc: vi.fn(),
   from: vi.fn(), select: vi.fn(), eq: vi.fn(), profile: vi.fn(),
-  conversations: vi.fn(), chat: vi.fn(), claim: vi.fn(), checkpoint: vi.fn(), notify: vi.fn(),
+  conversations: vi.fn(), chat: vi.fn(), claim: vi.fn(), checkpoint: vi.fn(), notify: vi.fn(), usage: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth", () => ({ requireBetaUser: mocks.auth }));
@@ -22,6 +22,9 @@ vi.mock("@/lib/hevy-oauth", async (original) => ({
 }));
 vi.mock("ai", async (original) => ({ ...await original<typeof import("ai")>(), streamText: mocks.stream }));
 vi.mock("@/lib/push", () => ({ notifyAnswerReady: mocks.notify }));
+vi.mock("@/lib/model-usage", async (original) => ({
+  ...await original<typeof import("@/lib/model-usage")>(), recordUsage: mocks.usage,
+}));
 vi.mock("@/lib/conversations", async (original) => ({
   ...await original<typeof import("@/lib/conversations")>(), conversationStore: mocks.conversations,
 }));
@@ -276,6 +279,80 @@ it("persists the real SDK's streamed response using the same message ID sent to 
   expect(mocks.checkpoint.mock.calls.some((call) => call[3] === "streaming")).toBe(true);
 });
 
+it("asks Anthropic to cache the repeated prompt and logs the answer's token use", async () => {
+  await useActualStream();
+  const response = await POST(request());
+  await response.text();
+  expect(mocks.stream.mock.calls[0][0].providerOptions).toEqual({ anthropic: { cacheControl: { type: "ephemeral" } } });
+  await vi.waitFor(() => expect(mocks.usage).toHaveBeenCalledTimes(1));
+  expect(mocks.usage).toHaveBeenCalledWith({
+    userId: first, purpose: "chat", model: "claude-haiku-4-5-20251001", steps: 1, conversationId: first,
+    usage: expect.objectContaining({
+      inputTokenDetails: expect.objectContaining({ noCacheTokens: 10, cacheReadTokens: 1000, cacheWriteTokens: 200 }),
+      outputTokens: 4,
+    }),
+  });
+});
+
+const stepUsage = (noCache: number, cacheRead: number, output: number) => ({
+  inputTokens: { total: noCache + cacheRead, noCache, cacheRead, cacheWrite: 0 },
+  outputTokens: { total: output, text: output, reasoning: undefined },
+});
+
+/** One paid tool step, then a second step that answers slowly or ends without output or a finish event. */
+async function useToolStepThen(second: "answer" | "fail") {
+  const actual = await vi.importActual<typeof import("ai")>("ai");
+  let calls = 0;
+  const chunks = (list: unknown[]) => ({
+    stream: actual.simulateReadableStream({ chunks: list as never[], initialDelayInMs: null, chunkDelayInMs: 50 }),
+  });
+  const model = new MockLanguageModelV3({
+    doStream: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return chunks([
+          { type: "stream-start", warnings: [] },
+          { type: "tool-call", toolCallId: "call-1", toolName: "get-workout-count", input: "{}" },
+          { type: "finish", finishReason: { unified: "tool-calls", raw: "tool_use" }, usage: stepUsage(300, 4000, 20) },
+        ]);
+      }
+      if (second === "fail") return chunks([{ type: "stream-start", warnings: [] }]);
+      return chunks([
+        { type: "stream-start", warnings: [] },
+        { type: "text-start", id: "text" },
+        { type: "text-delta", id: "text", delta: "Try one more rep." },
+        { type: "text-end", id: "text" },
+        { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: stepUsage(50, 4300, 30) },
+      ]);
+    },
+  });
+  mocks.stream.mockImplementation((options) => actual.streamText({ ...options, model }));
+}
+
+const firstStepOnly = {
+  purpose: "chat", steps: 1,
+  usage: { inputTokenDetails: { noCacheTokens: 300, cacheReadTokens: 4000, cacheWriteTokens: 0 }, outputTokens: 20 },
+};
+
+it("still logs the finished tool steps of an answer the user stops", async () => {
+  await useToolStepThen("answer");
+  const response = await POST(request());
+  const reader = await readUntilPartial(response);
+  stopChat(first, first);
+  while (!(await reader.read()).done) { /* Drain the abort notification. */ }
+  await vi.waitFor(() => expect(mocks.usage).toHaveBeenCalledTimes(1));
+  expect(mocks.usage.mock.calls[0][0]).toMatchObject(firstStepOnly);
+});
+
+it("still logs the finished tool steps when a later model step fails", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await useToolStepThen("fail");
+  const response = await POST(request());
+  await response.text();
+  await vi.waitFor(() => expect(mocks.usage).toHaveBeenCalledTimes(1));
+  expect(mocks.usage.mock.calls[0][0]).toMatchObject(firstStepOnly);
+});
+
 async function readUntilPartial(response: Response) {
   if (!response.body) throw new Error("Missing coaching response stream");
   const reader = response.body.getReader();
@@ -349,7 +426,7 @@ async function useActualStream(chunkDelayInMs: number | null = null) {
         {
           type: "finish", finishReason: { unified: "stop", raw: "stop" },
           usage: {
-            inputTokens: { total: 2, noCache: 2, cacheRead: undefined, cacheWrite: undefined },
+            inputTokens: { total: 1210, noCache: 10, cacheRead: 1000, cacheWrite: 200 },
             outputTokens: { total: 4, text: 4, reasoning: undefined },
           },
         },

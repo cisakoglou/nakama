@@ -13,13 +13,15 @@ const messages: SavedMessage[] = Array.from({ length: 30 }, (_, index) => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.generateText.mockResolvedValue({ text: "  The user wants a 100 kg squat by May.  " });
+  mocks.generateText.mockResolvedValue({ text: "  The user wants a 100 kg squat by May.  ", usage: { outputTokens: 12 } });
   mocks.saveSummary.mockResolvedValue(undefined);
 });
 
 it("folds messages that left the window into the summary and saves it conditionally", async () => {
-  const saved = await refreshChatSummary({ saveSummary: mocks.saveSummary }, { id, summary: "", summary_through: null }, messages);
+  const onUsage = vi.fn();
+  const saved = await refreshChatSummary({ saveSummary: mocks.saveSummary }, { id, summary: "", summary_through: null }, messages, onUsage);
   expect(saved).toBe(true);
+  expect(onUsage).toHaveBeenCalledWith({ outputTokens: 12 });
   const prompt = JSON.parse(mocks.generateText.mock.calls[0][0].prompt);
   expect(prompt).toEqual({
     previousSummary: "",

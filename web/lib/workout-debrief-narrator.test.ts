@@ -44,7 +44,9 @@ describe("bounded AI workout introduction", () => {
         warnings: [],
       } }),
     }));
-    expect(await narrateWorkoutDebrief(report())).toMatchObject({ narration: "ai", takeaway });
+    const onUsage = vi.fn();
+    expect(await narrateWorkoutDebrief(report(), "warm", onUsage)).toMatchObject({ narration: "ai", takeaway });
+    expect(onUsage).toHaveBeenCalledWith(expect.objectContaining({ inputTokens: 1, outputTokens: 1 }));
   });
 
   it("adds only the opening and preserves deterministic assessment, evidence, targets and headline", async () => {
@@ -78,6 +80,18 @@ describe("bounded AI workout introduction", () => {
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(renderWorkoutReport(report(), result)).toContain("AI introduction unavailable");
     expect(console.warn).toHaveBeenCalledWith("Workout debrief narration unavailable", { reason: "not_configured" });
+  });
+
+  it("logs the usage of a billed reply that failed the schema", async () => {
+    const { NoObjectGeneratedError } = await vi.importActual<typeof import("ai")>("ai");
+    const usage = { inputTokens: 400, inputTokenDetails: {}, outputTokens: 90 };
+    mocks.generate.mockRejectedValue(new NoObjectGeneratedError({
+      message: "No object generated", text: "not json", usage, finishReason: "stop",
+      response: { id: "r", timestamp: new Date(), modelId: "m" },
+    } as never));
+    const onUsage = vi.fn();
+    expect((await narrateWorkoutDebrief(report(), "warm", onUsage)).narration).toBe("unavailable");
+    expect(onUsage).toHaveBeenCalledWith(usage);
   });
 
   it.each(["provider timeout", "provider failure"])("preserves the report after %s without logging provider bodies", async reason => {
