@@ -1,5 +1,6 @@
 import type { Profile, ProfileInput } from "@/lib/profile";
 import type { Conversation } from "@/lib/conversation-types";
+import type { Memory, MemoryKind } from "@/lib/memory";
 
 export type WorkoutReportRow = {
   user_id: string;
@@ -40,8 +41,15 @@ export type Database = {
           user_id: string;
           created_at?: string;
           updated_at?: string;
+          memory_enabled?: boolean;
         };
-        Update: Partial<ProfileInput>;
+        Update: Partial<ProfileInput> & { memory_enabled?: boolean };
+        Relationships: [];
+      };
+      user_memories: {
+        Row: Memory & { user_id: string };
+        Insert: { user_id: string; kind: MemoryKind; content: string; source_conversation_id?: string | null };
+        Update: { kind?: MemoryKind; content?: string };
         Relationships: [];
       };
       hevy_connections: {

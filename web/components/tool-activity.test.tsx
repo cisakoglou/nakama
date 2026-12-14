@@ -37,6 +37,15 @@ describe("compact tool activity", () => {
     expect(html).toContain("Hevy activity interrupted");
     expect(html).not.toContain("In progress");
   });
+  it("shows memory saves as a note, not as Hevy activity", () => {
+    const html = render([
+      { type: "dynamic-tool", toolName: "remember", toolCallId: "1", state: "output-available", input: {}, output: { saved: true, kind: "goal", content: "Running a 10k in March" } },
+      { type: "dynamic-tool", toolName: "forget", toolCallId: "2", state: "output-available", input: {}, output: { removed: false, message: "That memory no longer exists." } },
+    ]);
+    expect(html).toContain("Saved to memory: Running a 10k in March");
+    expect(html).not.toContain("Hevy");
+    expect(html).not.toContain("no longer exists");
+  });
   it("adds nothing to a text-only message", () => { expect(render([{ type: "text", text: "Hello" }])).toBe(""); });
   it("previews a proposed routine like Hevy instead of raw JSON", () => {
     const html = render([{

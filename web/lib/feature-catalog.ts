@@ -85,6 +85,19 @@ export const FEATURES: readonly Feature[] = [
     illustration: "saved-chats",
   },
   {
+    id: "coach-memory",
+    title: "A companion that remembers you",
+    summary: "Turn on memory and Nakama keeps the goals, events and aches you mention, so later chats pick up where you left off.",
+    details: [
+      "Nakama tells you when it saves something, and you can see and remove every memory in Settings.",
+      "Choose how Nakama talks to you: warm, direct or high energy.",
+      "Add a short note about yourself that every coaching chat keeps in mind.",
+    ],
+    status: "new",
+    requirements: ["invite", "hevy-connection"],
+    illustration: "private-settings",
+  },
+  {
     id: "private-settings",
     title: "Built around your goals and preferences",
     summary: "Set your training context once, so you do not have to explain your goals and setup at the start of every coaching chat.",
@@ -111,6 +124,7 @@ export const FEATURE_RELIABILITY = [
     title: "Your data and AI coaching",
     details: [
       "Your chats and preferences are private to your Nakama account. AI coaching sends your conversation and relevant training context to Anthropic.",
+      "Memory is off until you turn it on. When on, saved memories and your About you note are part of that coaching context. Forget any of them in Settings.",
       "Automatic debriefs also send a small set of calculated observations to Anthropic for the introduction, without raw notes or credentials.",
       "Saved Hevy credentials are encrypted on the server and are not included in model prompts. You approve access on Hevy's website, not by sharing your Hevy password with Nakama.",
     ],

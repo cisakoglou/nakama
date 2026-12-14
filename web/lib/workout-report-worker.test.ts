@@ -42,7 +42,7 @@ type Filter = (row: Row) => boolean;
 function fakeDb(failInsert?: string) {
   const tables: Record<string, Row[]> = {
     workout_reports: [], chat_conversations: [],
-    profiles: [{ user_id: owner, units: "kg" }, { user_id: other, units: "lb" }],
+    profiles: [{ user_id: owner, units: "kg" }, { user_id: other, units: "lb", coach_tone: "direct" }],
   };
   const query = (table: string) => {
     const filters: Filter[] = [];
@@ -260,6 +260,7 @@ describe("workout report worker", () => {
     expect(mocks.load).toHaveBeenCalledWith(other);
     expect(JSON.stringify(fetchMock.mock.calls[0][1]?.headers)).toContain(`key-${other}`);
     expect(mocks.generate.mock.calls[0][2]).toBe("lb");
+    expect(mocks.narrate.mock.calls[0][1]).toBe("direct");
     expect(db.tables.chat_conversations[0]).toMatchObject({ user_id: other });
   });
 
@@ -275,6 +276,7 @@ describe("workout report worker", () => {
     }
     expect(JSON.stringify(db.tables.chat_conversations)).not.toContain("private-token");
     expect(mocks.notify).toHaveBeenCalledTimes(1);
+    expect(mocks.narrate.mock.calls[0][1]).toBe("warm");
   });
 
   it("retains reconnect-required jobs as failures instead of treating them as disconnected accounts", async () => {

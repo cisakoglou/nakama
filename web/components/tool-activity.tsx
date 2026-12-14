@@ -2,6 +2,18 @@ import React from "react";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { RoutinePreviewCard } from "@/components/routine-preview";
 import { routinePreview, type Units } from "@/lib/routine-preview";
+import { isMemoryTool } from "@/lib/memory";
+
+type ToolPart = Extract<UIMessage["parts"][number], { toolCallId: string }>;
+
+function memoryNote(part: ToolPart) {
+  if (part.state !== "output-available" || !part.output || typeof part.output !== "object") return null;
+  const output = part.output as { saved?: unknown; removed?: unknown; content?: unknown };
+  const content = typeof output.content === "string" ? output.content : null;
+  if (output.saved === true && content) return { icon: "✓", text: `Saved to memory: ${content}` };
+  if (output.removed === true && content) return { icon: "–", text: `Removed from memory: ${content}` };
+  return null;
+}
 
 export function activityLabel(name: string) {
   if (/create.*routine/i.test(name)) return "Create routine";
@@ -19,14 +31,19 @@ export function ToolActivity({ parts, busy, disabled, onApprove, units, names, r
   units: Units;
   names?: Parameters<typeof routinePreview>[3]; routines?: Parameters<typeof routinePreview>[4];
 }) {
-  const tools = parts.filter(isToolUIPart);
-  if (!tools.length) return null;
+  const allTools = parts.filter(isToolUIPart);
+  const notes = allTools.filter((part) => isMemoryTool(getToolName(part)))
+    .map((part) => ({ id: part.toolCallId, note: memoryNote(part) }))
+    .flatMap(({ id, note }) => note ? [{ id, ...note }] : []);
+  const tools = allTools.filter((part) => !isMemoryTool(getToolName(part)));
+  if (!tools.length && !notes.length) return null;
   const approvals = tools.filter((part) => part.state === "approval-requested");
   const activity = tools.filter((part) => part.state !== "approval-requested");
   const failed = activity.some((part) => part.state === "output-error");
   const pending = activity.some((part) => !["output-available", "output-error", "output-denied"].includes(part.state));
   const declined = activity.some((part) => part.state === "output-denied");
   return <>
+    {notes.map((note) => <p key={note.id} className="memory-note"><span aria-hidden="true">{note.icon}</span> {note.text}</p>)}
     {activity.length > 0 && <details className={`tool-activity ${failed ? "has-error" : ""}`}>
       <summary><span aria-hidden="true">{failed ? "!" : pending && busy ? "◌" : "↗"}</span>
         {failed ? "A Hevy request failed — view details" : pending ? (busy ? "Working with Hevy" : "Hevy activity interrupted") : declined ? "Hevy activity · change declined" : "Hevy activity"}

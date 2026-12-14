@@ -8,6 +8,7 @@ import { WORKOUT_REPORT_FIRST_ATTEMPT_DELAY_MS } from "@/lib/hevy-webhook";
 import { notifyReportReady, type ReportReadyPayload } from "@/lib/push";
 import type { Database } from "@/lib/supabase/database";
 import { narrateWorkoutDebrief } from "@/lib/workout-debrief-narrator";
+import { COACH_TONES, type CoachTone } from "@/lib/profile";
 import {
   generateWorkoutReport, hevyWorkoutSchema, historyFromExerciseHistory, renderWorkoutReport, type HevyWorkout,
 } from "@/lib/workout-report";
@@ -119,10 +120,15 @@ export function workoutReportQueue(db: Db) {
       if (error) throw dbFailure(error.code);
       return data?.[0] ?? null;
     },
-    async units(userId: string): Promise<"kg" | "lb"> {
-      const { data, error } = await db.from("profiles").select("units").eq("user_id", userId).maybeSingle();
+    async preferences(userId: string): Promise<{ units: "kg" | "lb"; tone: CoachTone }> {
+      // "*" rather than named columns, so reports keep working if coach_tone has not been migrated yet.
+      const { data, error } = await db.from("profiles").select("*").eq("user_id", userId).maybeSingle();
       if (error) throw dbFailure(error.code);
-      return data?.units === "lb" ? "lb" : "kg";
+      const tone = data?.coach_tone;
+      return {
+        units: data?.units === "lb" ? "lb" : "kg",
+        tone: tone && (COACH_TONES as readonly string[]).includes(tone) ? tone : "warm",
+      };
     },
     /** "eligible", or why the job must not deliver: "reports_off" or "connection_changed". */
     async eligibility(job: Job): Promise<string> {
@@ -199,12 +205,12 @@ async function processJob(queue: Queue, job: Job): Promise<Outcome> {
   let content: string;
   let headline: string;
   try {
-    const units = await queue.units(job.user_id);
+    const { units, tone } = await queue.preferences(job.user_id);
     const [history, recent] = await Promise.all([exerciseHistory(hevy, workout), recentSessions(hevy)]);
     const report = generateWorkoutReport(workout, history, units, recent);
     const blockedBeforeNarration = await ineligible(queue, job);
     if (blockedBeforeNarration) return blockedBeforeNarration;
-    const debrief = await narrateWorkoutDebrief(report);
+    const debrief = await narrateWorkoutDebrief(report, tone);
     content = renderWorkoutReport(report, debrief);
     headline = debrief.headline;
   } catch (error) {

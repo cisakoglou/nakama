@@ -9,6 +9,7 @@ import { ProfileForm } from "@/components/profile-form";
 import { HevyConnectionForm, OAuthReturnNotice } from "@/components/hevy-connection-form";
 import { WorkoutReportWebhook } from "@/components/workout-report-webhook";
 import { HevyReports } from "@/components/hevy-reports";
+import { MemorySettings } from "@/components/memory-settings";
 import { ReportNotifications } from "@/components/report-notifications";
 import { ChatPanel } from "@/components/chat-panel";
 import { ThemeSettings } from "@/components/theme-settings";
@@ -17,7 +18,7 @@ import { errorMessage, readApiResponse } from "@/lib/api-response";
 import { readOAuthReturn, withoutOAuthParams, type OAuthReturn } from "@/lib/hevy-connect-client";
 import { browserPushSubscription, releasePushSubscription } from "@/lib/push-client";
 import {
-  accountSchema, EQUIPMENT_LABELS, EXPERIENCE_LABELS, GOAL_LABELS, type Account,
+  accountSchema, EQUIPMENT_LABELS, EXPERIENCE_LABELS, COACH_TONE_LABELS, GOAL_LABELS, type Account,
 } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
 import { accountSnapshot, clearSavedChats, clearSnapshots } from "@/lib/app-snapshot";
@@ -210,6 +211,8 @@ export default function Home() {
                     <div><dt className="text-ink-muted">Schedule</dt><dd>{screen.account.profile.training_days} days per week</dd></div>
                     <div><dt className="text-ink-muted">Equipment</dt><dd>{EQUIPMENT_LABELS[screen.account.profile.equipment]}</dd></div>
                     <div><dt className="text-ink-muted">Weight units</dt><dd>{screen.account.profile.units}</dd></div>
+                    <div><dt className="text-ink-muted">Tone</dt><dd>{COACH_TONE_LABELS[screen.account.profile.coach_tone].label}</dd></div>
+                    {screen.account.profile.about_me && <div><dt className="text-ink-muted">About you</dt><dd className="whitespace-pre-line break-words">{screen.account.profile.about_me}</dd></div>}
                   </dl>
                   <button
                     onClick={() => setScreen({ ...screen, editing: true })}
@@ -231,6 +234,7 @@ export default function Home() {
                       <ReportNotifications />
                     </>
                   )}
+                  <MemorySettings enabled={screen.account.profile.memory_enabled} onChanged={reloadAccount} />
                   <ThemeSettings />
                   <InstallAppSettings />
                 </>

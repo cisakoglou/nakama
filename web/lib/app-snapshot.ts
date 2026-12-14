@@ -14,7 +14,7 @@ const spaceSchema = z.object({
 }).strict();
 export type SpaceSnapshot = z.infer<typeof spaceSchema>;
 
-function read<T>(storage: Storage, key: string, schema: z.ZodType<T>): T | null {
+function read<T>(storage: Storage, key: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>): T | null {
   const value = storage.getItem(key);
   if (value === null) return null;
   try {
