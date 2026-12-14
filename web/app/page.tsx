@@ -37,6 +37,7 @@ export default function Home() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const quietReload = useRef(false);
+  const profileSaves = useRef(0);
   const [oauthReturn, setOauthReturn] = useState<OAuthReturn | null>(null);
   const activeUserId = screen.kind === "account" ? screen.account.user.id : null;
   const fromSnapshot = useRef(false);
@@ -76,7 +77,8 @@ export default function Home() {
 
   function saveProfile(profile: Profile) {
     setScreen((current) => {
-      if (current.kind !== "account") return current;
+      if (current.kind !== "account" || profile.user_id !== current.account.user.id) return current;
+      profileSaves.current += 1;
       const account = { ...current.account, profile };
       try { accountSnapshot(window.localStorage).set(account); }
       catch (error) { if (!(error instanceof Error)) throw error; }
@@ -96,6 +98,7 @@ export default function Home() {
     const controller = new AbortController();
     const quiet = quietReload.current;
     quietReload.current = false;
+    const saves = profileSaves.current;
     async function loadAccount() {
       try {
         const response = await fetch("/api/account", {
@@ -122,7 +125,8 @@ export default function Home() {
           return;
         }
         const account = await readApiResponse(response, accountSchema);
-        if (controller.signal.aborted) return;
+        // A profile saved while this read was in flight is newer than what the read returned.
+        if (controller.signal.aborted || profileSaves.current !== saves) return;
         try { accountSnapshot(window.localStorage).set(account); }
         catch (error) { if (!(error instanceof Error)) throw error; }
         setScreen((current) => current.kind === "account" && JSON.stringify(current.account) === JSON.stringify(account)
