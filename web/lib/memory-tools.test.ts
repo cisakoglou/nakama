@@ -46,6 +46,13 @@ describe("memory tools", () => {
       .toEqual({ saved: false, message: "Memory is full. Ask the user to remove older memories in Settings." });
   });
 
+  it("reports memory as off when the database rejects a save after it was turned off", async () => {
+    mocks.insert.mockResolvedValue({ error: { code: "42501" } });
+    const { remember } = createMemoryTools(client(), userId, conversationId, () => true);
+    expect(await remember.execute!({ kind: "goal", content: "Run a 10k" }, options))
+      .toEqual({ saved: false, message: "Memory is turned off. The user can turn it on in Settings." });
+  });
+
   it("forgets only the user's own memory and reports what was removed", async () => {
     mocks.maybeSingle.mockResolvedValue({ data: { content: "Sore left knee" }, error: null });
     const { forget } = createMemoryTools(client(), userId, conversationId, () => true);

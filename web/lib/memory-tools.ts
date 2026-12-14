@@ -47,6 +47,7 @@ export function createMemoryTools(client: Db, userId: string, conversationId: st
         if (error?.code === "P0001") {
           return { saved: false, message: "Memory is full. Ask the user to remove older memories in Settings." };
         }
+        if (error?.code === "42501") return { saved: false, message: off };
         if (error) return { saved: false, message: "The memory could not be saved." };
         return { saved: true, kind: parsed.data.kind, content: parsed.data.content };
       },

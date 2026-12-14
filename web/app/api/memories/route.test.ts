@@ -37,11 +37,11 @@ describe("memory API", () => {
     expect(mocks.eq).toHaveBeenCalledWith("user_id", userId);
   });
 
-  it("returns 404 for an invalid or missing memory", async () => {
+  it("rejects an invalid id but treats an already deleted memory as deleted", async () => {
     expect((await forgetOne(request("memories/not-a-uuid"), params("not-a-uuid"))).status).toBe(404);
-    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
-    expect((await forgetOne(request(`memories/${memoryId}`), params(memoryId))).status).toBe(404);
-    mocks.maybeSingle.mockResolvedValue({ data: { id: memoryId }, error: null });
-    expect((await forgetOne(request(`memories/${memoryId}`), params(memoryId))).status).toBe(200);
+    const response = await forgetOne(request(`memories/${memoryId}`), params(memoryId));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: memoryId });
+    expect(mocks.eq).toHaveBeenCalledWith("user_id", userId);
   });
 });

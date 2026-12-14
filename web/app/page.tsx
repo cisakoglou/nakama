@@ -36,6 +36,7 @@ export default function Home() {
   const [signingOut, setSigningOut] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const quietReload = useRef(false);
   const [oauthReturn, setOauthReturn] = useState<OAuthReturn | null>(null);
   const activeUserId = screen.kind === "account" ? screen.account.user.id : null;
   const fromSnapshot = useRef(false);
@@ -67,6 +68,12 @@ export default function Home() {
     setShowSettings(true);
   }, []);
 
+  // Re-reads the account without leaving Settings; a failed read keeps the current screen.
+  function refreshAccount() {
+    quietReload.current = true;
+    setReload((value) => value + 1);
+  }
+
   function reloadAccount() {
     setScreen({ kind: "loading" });
     setActionError(null);
@@ -77,6 +84,8 @@ export default function Home() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const quiet = quietReload.current;
+    quietReload.current = false;
     async function loadAccount() {
       try {
         const response = await fetch("/api/account", {
@@ -112,7 +121,7 @@ export default function Home() {
         if (controller.signal.aborted) return;
         if (!(error instanceof Error)) throw error;
         // Offline or a brief outage on reopen: keep showing the saved space rather than an error page.
-        if (reload === 0 && fromSnapshot.current) return;
+        if ((reload === 0 && fromSnapshot.current) || quiet) return;
         setScreen({ kind: "error", message: errorMessage(error, "You're offline. Nakama will open when you're back online.") });
       }
     }
@@ -234,7 +243,7 @@ export default function Home() {
                       <ReportNotifications />
                     </>
                   )}
-                  <MemorySettings enabled={screen.account.profile.memory_enabled} onChanged={reloadAccount} />
+                  <MemorySettings enabled={screen.account.profile.memory_enabled} onChanged={refreshAccount} />
                   <ThemeSettings />
                   <InstallAppSettings />
                 </>

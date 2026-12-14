@@ -26,9 +26,13 @@ create policy "Invited users read their own memories"
 on public.user_memories for select to authenticated
 using ((select auth.uid()) = user_id and (select public.has_beta_access()));
 
-create policy "Invited users create their own memories"
+-- Saving requires memory to be on at write time, so a chat turn cannot save after the user turns it off.
+create policy "Invited users create their own memories while memory is on"
 on public.user_memories for insert to authenticated
-with check ((select auth.uid()) = user_id and (select public.has_beta_access()));
+with check (
+  (select auth.uid()) = user_id and (select public.has_beta_access())
+  and exists (select 1 from public.profiles where profiles.user_id = (select auth.uid()) and profiles.memory_enabled)
+);
 
 create policy "Invited users update their own memories"
 on public.user_memories for update to authenticated

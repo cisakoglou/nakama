@@ -11,12 +11,12 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (!access.ok) return access.response;
   const id = z.string().uuid().safeParse((await params).id);
   if (!id.success) return access.session.json({ error: "That memory could not be found." }, 404);
-  const { data, error } = await access.session.client.from("user_memories").delete()
-    .eq("user_id", access.user.id).eq("id", id.data).select("id").maybeSingle();
+  const { error } = await access.session.client.from("user_memories").delete()
+    .eq("user_id", access.user.id).eq("id", id.data);
   if (error) {
     console.error("Unable to delete memory", { code: error.code });
     return access.session.json({ error: "That memory could not be removed. Please try again." }, 503);
   }
-  if (!data) return access.session.json({ error: "That memory could not be found." }, 404);
-  return access.session.json({ deleted: data.id });
+  // Already gone counts as success, so a retry after a lost response does not fail.
+  return access.session.json({ deleted: id.data });
 }
