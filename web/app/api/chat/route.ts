@@ -146,16 +146,8 @@ export async function POST(request: NextRequest) {
     history = writer;
     let failed = false;
     const view = modelView(messages, conversation.summary, conversation.summary_through);
-    let logged = false;
-    // A stopped answer triggers onAbort and then onFinish; log its finished steps once.
-    const logUsage = (steps: readonly { usage: Usage }[]) => {
-      if (logged) return;
-      logged = true;
-      void recordUsage({
-        userId: access.user.id, purpose: "chat", model: HAIKU, conversationId: conversation.id,
-        usage: addUsage(steps.map(step => step.usage)), steps: steps.length,
-      });
-    };
+    // Collected per step so an answer that is stopped or fails after a tool step still logs what was billed.
+    const stepUsage: Usage[] = [];
     const result = streamText({
       model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })(HAIKU),
       system: coachingPrompt(preferences.data, memories, view.summary),
@@ -166,8 +158,8 @@ export async function POST(request: NextRequest) {
       onChunk: async ({ chunk }) => {
         if (chunk.type === "text-delta") await writer.append(chunk.text);
       },
-      onFinish: async ({ steps }) => { logUsage(steps); await close(); },
-      onAbort: async ({ steps }) => { logUsage(steps); await close(); },
+      onStepFinish: ({ usage }) => { stepUsage.push(usage); },
+      onFinish: close, onAbort: close,
       onError: async () => { failed = true; console.error("Coaching stream failed"); await close(); },
     });
     const response = result.toUIMessageStreamResponse({
@@ -181,6 +173,10 @@ export async function POST(request: NextRequest) {
     });
     if (!response.body) { await close(); throw new Error("Coaching stream body is missing"); }
     const stream = backgroundStream(response.body, async ({ failed: broken, detached }) => {
+      void recordUsage({
+        userId: access.user.id, purpose: "chat", model: HAIKU, conversationId: conversation.id,
+        usage: addUsage(stepUsage), steps: stepUsage.length,
+      });
       try { await writer.finish(undefined, failed || broken || signal.aborted); }
       finally { await close(); }
       if (writer.outcome() !== "ready") return;

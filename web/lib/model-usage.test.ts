@@ -26,6 +26,13 @@ it("derives uncached input when the provider reports only totals", () => {
   });
 });
 
+it("keeps the usage without its chat link when the chat was deleted meanwhile", async () => {
+  mocks.insert.mockResolvedValueOnce({ error: { code: "23503" } }).mockResolvedValueOnce({ error: null });
+  const conversationId = "00000000-0000-4000-8000-000000000002";
+  await recordUsage({ userId: user, purpose: "summary", model: "m", usage: step(1, 0, 0, 1), conversationId });
+  expect(mocks.insert.mock.calls.map(call => call[0].conversation_id)).toEqual([conversationId, null]);
+});
+
 it("never fails the caller when the log cannot be written", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.insert.mockResolvedValue({ error: { code: "42501" } });

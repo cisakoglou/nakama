@@ -42,7 +42,12 @@ export function usageRow({ userId, purpose, model, usage, steps = 1, conversatio
 /** Logs one Claude call. Never throws: a missing log must not break the answer it describes. */
 export async function recordUsage(entry: UsageEntry) {
   try {
-    const { error } = await storage().from("model_usage").insert(usageRow(entry));
+    const row = usageRow(entry);
+    let { error } = await storage().from("model_usage").insert(row);
+    // The chat can be deleted while its summary runs; keep the usage without the link.
+    if (error?.code === "23503" && row.conversation_id) {
+      ({ error } = await storage().from("model_usage").insert({ ...row, conversation_id: null }));
+    }
     if (error) console.error("Unable to record model usage", { code: error.code });
   } catch (error) {
     console.error("Unable to record model usage", { reason: error instanceof Error ? error.name : "unknown" });

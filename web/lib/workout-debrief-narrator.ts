@@ -1,6 +1,6 @@
 import "server-only";
 import { createAnthropic } from "@ai-sdk/anthropic";
-import { generateText, Output, type LanguageModelUsage } from "ai";
+import { generateText, NoObjectGeneratedError, Output, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import { createWorkoutDebrief, type WorkoutDebrief } from "@/lib/workout-debrief";
 import type { WorkoutReport } from "@/lib/workout-report";
@@ -55,6 +55,8 @@ export async function narrateWorkoutDebrief(
     return { ...debrief, takeaway, narration: "ai" };
   } catch (error) {
     if (!(error instanceof Error)) throw error;
+    // A reply that fails the schema was still billed.
+    if (NoObjectGeneratedError.isInstance(error) && error.usage) onUsage(error.usage);
     // Provider errors can contain prompts or response bodies; retain only a non-sensitive reason.
     console.warn("Workout debrief narration unavailable", { reason: "generation_failed" });
     return { ...debrief, narration: "unavailable" };

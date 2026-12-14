@@ -82,6 +82,18 @@ describe("bounded AI workout introduction", () => {
     expect(console.warn).toHaveBeenCalledWith("Workout debrief narration unavailable", { reason: "not_configured" });
   });
 
+  it("logs the usage of a billed reply that failed the schema", async () => {
+    const { NoObjectGeneratedError } = await vi.importActual<typeof import("ai")>("ai");
+    const usage = { inputTokens: 400, inputTokenDetails: {}, outputTokens: 90 };
+    mocks.generate.mockRejectedValue(new NoObjectGeneratedError({
+      message: "No object generated", text: "not json", usage, finishReason: "stop",
+      response: { id: "r", timestamp: new Date(), modelId: "m" },
+    } as never));
+    const onUsage = vi.fn();
+    expect((await narrateWorkoutDebrief(report(), "warm", onUsage)).narration).toBe("unavailable");
+    expect(onUsage).toHaveBeenCalledWith(usage);
+  });
+
   it.each(["provider timeout", "provider failure"])("preserves the report after %s without logging provider bodies", async reason => {
     mocks.generate.mockRejectedValue(new Error(`${reason}: private-provider-key Private workout notes`));
     const result = await narrateWorkoutDebrief(report());

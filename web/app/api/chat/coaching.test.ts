@@ -294,42 +294,63 @@ it("asks Anthropic to cache the repeated prompt and logs the answer's token use"
   });
 });
 
-it("still logs the finished tool steps of an answer the user stops", async () => {
+const stepUsage = (noCache: number, cacheRead: number, output: number) => ({
+  inputTokens: { total: noCache + cacheRead, noCache, cacheRead, cacheWrite: 0 },
+  outputTokens: { total: output, text: output, reasoning: undefined },
+});
+
+/** One paid tool step, then a second step that answers slowly or ends without output or a finish event. */
+async function useToolStepThen(second: "answer" | "fail") {
   const actual = await vi.importActual<typeof import("ai")>("ai");
-  const usage = (noCache: number, cacheRead: number, output: number) => ({
-    inputTokens: { total: noCache + cacheRead, noCache, cacheRead, cacheWrite: 0 },
-    outputTokens: { total: output, text: output, reasoning: undefined },
+  let calls = 0;
+  const chunks = (list: unknown[]) => ({
+    stream: actual.simulateReadableStream({ chunks: list as never[], initialDelayInMs: null, chunkDelayInMs: 50 }),
   });
-  const steps = [
-    [
-      { type: "stream-start", warnings: [] },
-      { type: "tool-call", toolCallId: "call-1", toolName: "get-workout-count", input: "{}" },
-      { type: "finish", finishReason: { unified: "tool-calls", raw: "tool_use" }, usage: usage(300, 4000, 20) },
-    ],
-    [
-      { type: "stream-start", warnings: [] },
-      { type: "text-start", id: "text" },
-      { type: "text-delta", id: "text", delta: "Try one more rep." },
-      { type: "text-end", id: "text" },
-      { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: usage(50, 4300, 30) },
-    ],
-  ];
   const model = new MockLanguageModelV3({
-    doStream: async () => ({ stream: actual.simulateReadableStream({
-      chunks: steps.shift() as never[], initialDelayInMs: null, chunkDelayInMs: 50,
-    }) }),
+    doStream: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return chunks([
+          { type: "stream-start", warnings: [] },
+          { type: "tool-call", toolCallId: "call-1", toolName: "get-workout-count", input: "{}" },
+          { type: "finish", finishReason: { unified: "tool-calls", raw: "tool_use" }, usage: stepUsage(300, 4000, 20) },
+        ]);
+      }
+      if (second === "fail") return chunks([{ type: "stream-start", warnings: [] }]);
+      return chunks([
+        { type: "stream-start", warnings: [] },
+        { type: "text-start", id: "text" },
+        { type: "text-delta", id: "text", delta: "Try one more rep." },
+        { type: "text-end", id: "text" },
+        { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage: stepUsage(50, 4300, 30) },
+      ]);
+    },
   });
   mocks.stream.mockImplementation((options) => actual.streamText({ ...options, model }));
+}
+
+const firstStepOnly = {
+  purpose: "chat", steps: 1,
+  usage: { inputTokenDetails: { noCacheTokens: 300, cacheReadTokens: 4000, cacheWriteTokens: 0 }, outputTokens: 20 },
+};
+
+it("still logs the finished tool steps of an answer the user stops", async () => {
+  await useToolStepThen("answer");
   const response = await POST(request());
   const reader = await readUntilPartial(response);
   stopChat(first, first);
   while (!(await reader.read()).done) { /* Drain the abort notification. */ }
-  await vi.waitFor(() => expect(mocks.checkpoint.mock.calls.at(-1)?.[3]).toBe("interrupted"));
-  expect(mocks.usage).toHaveBeenCalledTimes(1);
-  expect(mocks.usage.mock.calls[0][0]).toMatchObject({
-    purpose: "chat", steps: 1,
-    usage: { inputTokenDetails: { noCacheTokens: 300, cacheReadTokens: 4000, cacheWriteTokens: 0 }, outputTokens: 20 },
-  });
+  await vi.waitFor(() => expect(mocks.usage).toHaveBeenCalledTimes(1));
+  expect(mocks.usage.mock.calls[0][0]).toMatchObject(firstStepOnly);
+});
+
+it("still logs the finished tool steps when a later model step fails", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await useToolStepThen("fail");
+  const response = await POST(request());
+  await response.text();
+  await vi.waitFor(() => expect(mocks.usage).toHaveBeenCalledTimes(1));
+  expect(mocks.usage.mock.calls[0][0]).toMatchObject(firstStepOnly);
 });
 
 async function readUntilPartial(response: Response) {
