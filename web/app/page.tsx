@@ -9,6 +9,7 @@ import { ProfileForm } from "@/components/profile-form";
 import { HevyConnectionForm, OAuthReturnNotice } from "@/components/hevy-connection-form";
 import { WorkoutReportWebhook } from "@/components/workout-report-webhook";
 import { HevyReports } from "@/components/hevy-reports";
+import { MemorySettings } from "@/components/memory-settings";
 import { ReportNotifications } from "@/components/report-notifications";
 import { ChatPanel } from "@/components/chat-panel";
 import { ThemeSettings } from "@/components/theme-settings";
@@ -17,7 +18,7 @@ import { errorMessage, readApiResponse } from "@/lib/api-response";
 import { readOAuthReturn, withoutOAuthParams, type OAuthReturn } from "@/lib/hevy-connect-client";
 import { browserPushSubscription, releasePushSubscription } from "@/lib/push-client";
 import {
-  accountSchema, EQUIPMENT_LABELS, EXPERIENCE_LABELS, GOAL_LABELS, type Account,
+  accountSchema, EQUIPMENT_LABELS, EXPERIENCE_LABELS, COACH_TONE_LABELS, GOAL_LABELS, type Account, type Profile,
 } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/client";
 import { accountSnapshot, clearSavedChats, clearSnapshots } from "@/lib/app-snapshot";
@@ -35,6 +36,8 @@ export default function Home() {
   const [signingOut, setSigningOut] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const quietReload = useRef(false);
+  const profileSaves = useRef(0);
   const [oauthReturn, setOauthReturn] = useState<OAuthReturn | null>(null);
   const activeUserId = screen.kind === "account" ? screen.account.user.id : null;
   const fromSnapshot = useRef(false);
@@ -66,6 +69,23 @@ export default function Home() {
     setShowSettings(true);
   }, []);
 
+  // Re-reads the account without leaving Settings; a failed read keeps the current screen.
+  function refreshAccount() {
+    quietReload.current = true;
+    setReload((value) => value + 1);
+  }
+
+  function saveProfile(profile: Profile) {
+    setScreen((current) => {
+      if (current.kind !== "account" || profile.user_id !== current.account.user.id) return current;
+      profileSaves.current += 1;
+      const account = { ...current.account, profile };
+      try { accountSnapshot(window.localStorage).set(account); }
+      catch (error) { if (!(error instanceof Error)) throw error; }
+      return { ...current, account };
+    });
+  }
+
   function reloadAccount() {
     setScreen({ kind: "loading" });
     setActionError(null);
@@ -76,6 +96,9 @@ export default function Home() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const quiet = quietReload.current;
+    quietReload.current = false;
+    const saves = profileSaves.current;
     async function loadAccount() {
       try {
         const response = await fetch("/api/account", {
@@ -102,7 +125,8 @@ export default function Home() {
           return;
         }
         const account = await readApiResponse(response, accountSchema);
-        if (controller.signal.aborted) return;
+        // A profile saved while this read was in flight is newer than what the read returned.
+        if (controller.signal.aborted || profileSaves.current !== saves) return;
         try { accountSnapshot(window.localStorage).set(account); }
         catch (error) { if (!(error instanceof Error)) throw error; }
         setScreen((current) => current.kind === "account" && JSON.stringify(current.account) === JSON.stringify(account)
@@ -111,7 +135,7 @@ export default function Home() {
         if (controller.signal.aborted) return;
         if (!(error instanceof Error)) throw error;
         // Offline or a brief outage on reopen: keep showing the saved space rather than an error page.
-        if (reload === 0 && fromSnapshot.current) return;
+        if ((reload === 0 && fromSnapshot.current) || quiet) return;
         setScreen({ kind: "error", message: errorMessage(error, "You're offline. Nakama will open when you're back online.") });
       }
     }
@@ -210,6 +234,8 @@ export default function Home() {
                     <div><dt className="text-ink-muted">Schedule</dt><dd>{screen.account.profile.training_days} days per week</dd></div>
                     <div><dt className="text-ink-muted">Equipment</dt><dd>{EQUIPMENT_LABELS[screen.account.profile.equipment]}</dd></div>
                     <div><dt className="text-ink-muted">Weight units</dt><dd>{screen.account.profile.units}</dd></div>
+                    <div><dt className="text-ink-muted">Tone</dt><dd>{COACH_TONE_LABELS[screen.account.profile.coach_tone].label}</dd></div>
+                    {screen.account.profile.about_me && <div><dt className="text-ink-muted">About you</dt><dd className="whitespace-pre-line break-words">{screen.account.profile.about_me}</dd></div>}
                   </dl>
                   <button
                     onClick={() => setScreen({ ...screen, editing: true })}
@@ -231,6 +257,7 @@ export default function Home() {
                       <ReportNotifications />
                     </>
                   )}
+                  <MemorySettings enabled={screen.account.profile.memory_enabled} onSaved={saveProfile} onRefresh={refreshAccount} />
                   <ThemeSettings />
                   <InstallAppSettings />
                 </>

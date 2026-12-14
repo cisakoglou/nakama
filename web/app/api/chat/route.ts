@@ -8,6 +8,8 @@ import { HevyConnectionError } from "@/lib/hevy-connection";
 import { loadHevyCredentials } from "@/lib/hevy-oauth";
 import { createHevyClient } from "@/lib/hevy-client";
 import { createHevyTools } from "@/lib/hevy-tools";
+import { createMemoryTools, loadMemories, MemoryError } from "@/lib/memory-tools";
+import { MEMORY_TOOLS, type Memory } from "@/lib/memory";
 import { connectionSchema } from "@/lib/hevy-types";
 import { profileSchema } from "@/lib/profile";
 import { coachingPrompt } from "@/lib/coaching";
@@ -80,7 +82,16 @@ export async function POST(request: NextRequest) {
     const signal = AbortSignal.any([active.controller.signal, AbortSignal.timeout(120_000)]);
     const hevy = await createHevyClient(access.user.id, signal);
     const close = async () => { active.release(); };
-    const tools = createHevyTools(hevy, async () => {
+    const memoryOn = preferences.data.memory_enabled;
+    let memories: Memory[] = [];
+    if (memoryOn) {
+      try { memories = await loadMemories(access.session.client, access.user.id); }
+      catch (error) {
+        if (!(error instanceof MemoryError) && !(error instanceof z.ZodError)) throw error;
+        console.error("Unable to load memories; continuing without them");
+      }
+    }
+    const hevyTools = createHevyTools(hevy, async () => {
       signal.throwIfAborted();
       const status = await access.session.client.rpc("hevy_connection_status");
       const current = connectionSchema.safeParse(status.data);
@@ -91,6 +102,13 @@ export async function POST(request: NextRequest) {
         throw new HevyConnectionError(409, "Reconnect Hevy in settings before continuing.");
       }
     });
+    // Memory tools are always registered so earlier tool calls still validate; activeTools hides them when memory is off.
+    const tools = {
+      ...hevyTools,
+      ...createMemoryTools(access.session.client, access.user.id, conversation.id, () => memoryOn),
+    };
+    const activeTools = (Object.keys(tools) as (keyof typeof tools)[])
+      .filter(name => memoryOn || !(MEMORY_TOOLS as readonly string[]).includes(name));
     let messages;
     try {
       messages = await validateUIMessages({ messages: parsed.data.messages, tools });
@@ -112,9 +130,9 @@ export async function POST(request: NextRequest) {
     let failed = false;
     const result = streamText({
       model: createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY })("claude-haiku-4-5-20251001"),
-      system: coachingPrompt(preferences.data),
+      system: coachingPrompt(preferences.data, memories),
       messages: await convertToModelMessages(messages),
-      tools, stopWhen: stepCountIs(8), maxOutputTokens: 1500, abortSignal: signal,
+      tools, activeTools, stopWhen: stepCountIs(8), maxOutputTokens: 1500, abortSignal: signal,
       onChunk: async ({ chunk }) => {
         if (chunk.type === "text-delta") await writer.append(chunk.text);
       },

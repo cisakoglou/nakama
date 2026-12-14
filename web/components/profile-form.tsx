@@ -4,8 +4,8 @@ import { useState, type FormEvent } from "react";
 import { z } from "zod";
 import { readApiResponse } from "@/lib/api-response";
 import {
-  EQUIPMENT, EQUIPMENT_LABELS, EXPERIENCE_LABELS, EXPERIENCE_LEVELS, GOALS, GOAL_LABELS,
-  profileInputSchema, profileSchema, type Profile,
+  ABOUT_ME_MAX, COACH_TONES, COACH_TONE_LABELS, EQUIPMENT, EQUIPMENT_LABELS, EXPERIENCE_LABELS, EXPERIENCE_LEVELS,
+  GOALS, GOAL_LABELS, profileInputSchema, profileSchema, type Profile,
 } from "@/lib/profile";
 
 export function ProfileForm({ profile, onSaved, onCancel }: {
@@ -13,6 +13,7 @@ export function ProfileForm({ profile, onSaved, onCancel }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aboutMe, setAboutMe] = useState(profile?.about_me ?? "");
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,9 +22,10 @@ export function ProfileForm({ profile, onSaved, onCancel }: {
       goal: fields.get("goal"), experience: fields.get("experience"),
       training_days: Number(fields.get("training_days")),
       equipment: fields.get("equipment"), units: fields.get("units"),
+      coach_tone: fields.get("coach_tone"), about_me: aboutMe,
     });
     if (!parsed.success) {
-      setError("Choose a value for each preference, including one to seven training days.");
+      setError(`Choose a value for each preference, including one to seven training days, and keep About me under ${ABOUT_ME_MAX} characters.`);
       return;
     }
     setBusy(true);
@@ -88,6 +90,27 @@ export function ProfileForm({ profile, onSaved, onCancel }: {
             <option value="kg">Kilograms (kg)</option>
             <option value="lb">Pounds (lb)</option>
           </select>
+        </div>
+        <div>
+          <label htmlFor="coach-tone" className="text-sm font-medium">How Nakama talks to you</label>
+          <select id="coach-tone" name="coach_tone" defaultValue={profile?.coach_tone ?? "warm"} required className={inputClass}
+            aria-describedby="coach-tone-help">
+            {COACH_TONES.map((tone) => <option key={tone} value={tone}>{COACH_TONE_LABELS[tone].label}</option>)}
+          </select>
+          <p id="coach-tone-help" className="mt-1 text-xs text-ink-muted">Used in coaching chats and the opening of workout reports.</p>
+        </div>
+        <div>
+          <label htmlFor="about-me" className="text-sm font-medium">About you <span className="font-normal text-ink-muted">(optional)</span></label>
+          <textarea
+            id="about-me" name="about_me" rows={4} maxLength={ABOUT_ME_MAX} value={aboutMe}
+            onChange={(event) => setAboutMe(event.target.value)} aria-describedby="about-me-help"
+            placeholder="For example: training for a half marathon in May, left knee gets sore on deep squats, prefer short sessions on weekdays."
+            className={`${inputClass} resize-y`}
+          />
+          <p id="about-me-help" className="mt-1 flex justify-between gap-3 text-xs text-ink-muted">
+            <span>Anything you want Nakama to keep in mind in every chat.</span>
+            <span aria-live="polite">{aboutMe.length}/{ABOUT_ME_MAX}</span>
+          </p>
         </div>
         <button
           type="submit"

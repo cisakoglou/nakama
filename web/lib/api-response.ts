@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const errorSchema = z.object({ error: z.string() });
 
-export async function readApiResponse<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
+export async function readApiResponse<T>(response: Response, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T> {
   const body: unknown = await response.json();
   if (!response.ok) {
     const parsed = errorSchema.safeParse(body);
